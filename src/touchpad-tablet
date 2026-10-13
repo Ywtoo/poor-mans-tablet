@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """Touchpad -> mesa digitalizadora com atalho global (KDE Plasma 6 / Wayland).
 
-Atalho: Ctrl+Alt+Shift+T liga/desliga. 3 dedos no pad = desliga (emergência).
-No primeiro uso de cada área, abre calibração visual: toque 1 = canto
-superior-esquerdo da área útil do touchpad, toque 2 = canto inferior-direito.
-Enquanto ativa, uma sobreposição (camada do KWin, não rouba cliques) mostra
-a área mapeada.
+Fluxo:
+  Ctrl+Alt+Shift+T liga. Se ainda não calibrado, a sobreposição pede para
+  ARRASTAR um retângulo na TELA com o mouse/touchpad normal (o pad só é
+  grabado depois da seleção). A área escolhida na tela passa a ser o domínio
+  do touchpad: o pad inteiro mapeia esse retângulo com posição absoluta.
+  Desliga com o mesmo atalho ou 3 dedos no pad (emergência).
 
-  run          residente: atalho por teclado + serviço D-Bus (usado pelo systemd)
-  toggle       liga/desliga
-  status       mostra estado (pid)
-  calibrate    força recalibração no próximo uso
-  serve        (interno) child que faz o trabalho pesado
+  run | serve | toggle | status | calibrate (força nova seleção de área)
 
-Config: ~/.config/touchpad-tablet.json
-  region x0,y0,x1,y1 em frações 0..1 do touchpad; calibrated bool
+Config: ~/.config/touchpad-tablet.json  ("screen": frações 0..1 da tela)
 """
 import grp
 import json
@@ -39,11 +35,12 @@ DEBUG = bool(os.environ.get("TT_DEBUG"))
 
 DEFAULT_CFG = {
     "deviceName": "elan touchpad",
-    "region": {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0},
+    "screen": {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0},
     "invertX": False,
     "invertY": False,
     "calibrated": False,
 }
+LEGACY_KEYS = ("region",)
 
 
 def load_cfg():
@@ -52,25 +49,33 @@ def load_cfg():
         try:
             user = json.loads(CFG_PATH.read_text())
             for k in cfg:
-                if k == "region":
-                    cfg["region"].update(user.get("region", {}))
+                if k == "screen":
+                    cfg["screen"].update(user.get("screen", {}))
                 elif k in user:
                     cfg[k] = user[k]
         except Exception as e:
             print(f"config inválida: {e}", file=sys.stderr)
     else:
         save_cfg(cfg)
-    r = cfg["region"]
-    r["x0"], r["x1"] = min(r["x0"], r["x1"]), max(r["x0"], r["x1"])
-    r["y0"], r["y1"] = min(r["y0"], r["y1"]), max(r["y0"], r["y1"])
+    s = cfg["screen"]
+    s["x0"], s["x1"] = min(s["x0"], s["x1"]), max(s["x0"], s["x1"])
+    s["y0"], s["y1"] = min(s["y0"], s["y1"]), max(s["y0"], s["y1"])
     return cfg
 
 
 def save_cfg(cfg):
+    cfg = {k: v for k, v in cfg.items() if k not in LEGACY_KEYS}
     CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = CFG_PATH.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, indent=2) + "\n")
     tmp.replace(CFG_PATH)
+
+
+def read_calib():
+    try:
+        return json.loads(CALIB_FILE.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 def write_calib(state):
@@ -137,10 +142,10 @@ def toggle():
     cfg = load_cfg()
     if spawn_serve():
         if cfg.get("calibrated"):
-            r = cfg["region"]
-            notify(f"ATIVADA — área x[{r['x0']:.2f}–{r['x1']:.2f}] y[{r['y0']:.2f}–{r['y1']:.2f}] → tela inteira. 3 dedos = desliga.")
+            s = cfg["screen"]
+            notify(f"ATIVADA — touchpad → tela x[{s['x0']:.2f}–{s['x1']:.2f}] y[{s['y0']:.2f}–{s['y1']:.2f}]. 3 dedos = desliga.")
         else:
-            notify("CALIBRAÇÃO: toque 1 no canto SUPERIOR-ESQUERDO e toque 2 no INFERIOR-DIREITO da área útil do touchpad.")
+            notify("SELECIONE A ÁREA: arraste um retângulo na tela com o mouse/touchpad.")
 
 
 # ---------------------------------------------------------------- serve (child)
@@ -160,20 +165,6 @@ def find_pad(hint):
             return d
         d.close()
     return None
-
-
-def norm_region(corners):
-    xs = sorted(p[0] for p in corners)
-    ys = sorted(p[1] for p in corners)
-    x0, x1 = xs[0], xs[-1]
-    y0, y1 = ys[0], ys[-1]
-    if x1 - x0 < 0.05:
-        x1 = min(1.0, x0 + 0.05)
-        x0 = max(0.0, x1 - 0.05)
-    if y1 - y0 < 0.05:
-        y1 = min(1.0, y0 + 0.05)
-        y0 = max(0.0, y1 - 0.05)
-    return {"x0": round(x0, 4), "y0": round(y0, 4), "x1": round(x1, 4), "y1": round(y1, 4)}
 
 
 def serve():
@@ -211,26 +202,14 @@ def serve():
 
     signal.signal(signal.SIGTERM, on_term)
     signal.signal(signal.SIGINT, on_term)
-    dev.grab()
-
-    REG = {}
-
-    def set_region(r):
-        REG["rx0"] = ax.min + (ax.max - ax.min) * r["x0"]
-        REG["rx1"] = ax.min + (ax.max - ax.min) * r["x1"]
-        REG["ry0"] = ay.min + (ay.max - ay.min) * r["y0"]
-        REG["ry1"] = ay.min + (ay.max - ay.min) * r["y1"]
 
     slots, live = {}, set()
     active = pending = lift = None
     cur = 0
     pressure = 1024
-    phase = "calib" if not cfg.get("calibrated") else "tablet"
-    corners = []
-    calib_pos = None          # posição do toque atual na calibração
-    calib_down = None         # slot em uso na calibração
-    calib_region = None
-    last_live = [0.0]
+    phase = "select" if not cfg.get("calibrated") else "tablet"
+    SCR = dict(cfg["screen"])
+    overlay = {"proc": None}
 
     KEY_CODES = {ecodes.BTN_TOOL_PEN, ecodes.BTN_STYLUS, ecodes.BTN_TOUCH}
 
@@ -243,32 +222,30 @@ def serve():
         ui.write(ecodes.EV_SYN, ecodes.SYN_REPORT, 0)
         ui.syn()
 
-    def to_norm(x, y):
-        return [
-            round(max(0.0, min(1.0, (x - ax.min) / max(1, ax.max - ax.min))), 4),
-            round(max(0.0, min(1.0, (y - ay.min) / max(1, ay.max - ay.min))), 4),
-        ]
+    def map_pos(x, y):
+        fx = max(0.0, min(1.0, (x - ax.min) / max(1, ax.max - ax.min)))
+        fy = max(0.0, min(1.0, (y - ay.min) / max(1, ay.max - ay.min)))
+        if cfg["invertX"]:
+            fx = 1.0 - fx
+        if cfg["invertY"]:
+            fy = 1.0 - fy
+        sx = SCR["x0"] + fx * (SCR["x1"] - SCR["x0"])
+        sy = SCR["y0"] + fy * (SCR["y1"] - SCR["y0"])
+        sx = max(0.0, min(1.0, sx))
+        sy = max(0.0, min(1.0, sy))
+        return int(sx * 32767), int(sy * 32767), (sx, sy)
 
-    def push_state():
-        st = {"mode": phase, "corners": corners}
-        if phase == "tablet":
-            st["region"] = calib_region or cfg["region"]
-        if live and cur in slots:
-            st["live"] = to_norm(*slots[cur])
-        else:
-            st["live"] = None
+    def push_state(extra=None):
+        st = {"mode": phase, "screen": SCR, "live": None}
+        if extra:
+            st.update(extra)
         write_calib(st)
 
-    # estado inicial + sobreposição
-    if phase == "tablet":
-        calib_region = cfg["region"]
-        set_region(cfg["region"])
-    write_calib({"mode": phase, "corners": [], "live": None,
-                 "region": cfg["region"] if phase == "tablet" else None})
-    overlay = None
-    if OVERLAY.exists():
+    def spawn_overlay():
+        if not OVERLAY.exists() or overlay["proc"] is not None:
+            return
         try:
-            overlay = subprocess.Popen(
+            overlay["proc"] = subprocess.Popen(
                 [sys.executable, str(OVERLAY)],
                 stdout=open(RUN_DIR / "overlay.log", "ab"),
                 stderr=subprocess.STDOUT,
@@ -277,17 +254,50 @@ def serve():
         except Exception as e:
             print("overlay falhou:", e, flush=True)
 
-    def map_pos(x, y):
-        nx = max(0.0, min(1.0, (x - REG["rx0"]) / max(1.0, REG["rx1"] - REG["rx0"])))
-        ny = max(0.0, min(1.0, (y - REG["ry0"]) / max(1.0, REG["ry1"] - REG["ry0"])))
-        if cfg["invertX"]:
-            nx = 1.0 - nx
-        if cfg["invertY"]:
-            ny = 1.0 - ny
-        return int(nx * 32767), int(ny * 32767)
+    def cleanup(close_pad=True):
+        CALIB_FILE.unlink(missing_ok=True)
+        PID_FILE.unlink(missing_ok=True)
+        if overlay["proc"] is not None:
+            try:
+                overlay["proc"].terminate()
+            except Exception:
+                pass
+        if close_pad:
+            dev.close()
+        ui.close()
+
+    # ---------------- fase 1: seleção da área na TELA (pad ainda livre)
+    if phase == "select":
+        spawn_overlay()
+        push_state()
+        print("fase select: aguardando retângulo da área", flush=True)
+        while not stop["flag"]:
+            select.select([dev.fd], [], [], 0.2)
+            list(drain(dev))
+            done = (read_calib() or {}).get("done")
+            if done:
+                x0, y0 = min(done["x0"], done["x1"]), min(done["y0"], done["y1"])
+                x1, y1 = max(done["x0"], done["x1"]), max(done["y0"], done["y1"])
+                if x1 - x0 >= 0.02 and y1 - y0 >= 0.02:
+                    SCR = {"x0": round(x0, 4), "y0": round(y0, 4),
+                           "x1": round(x1, 4), "y1": round(y1, 4)}
+                    cfg["screen"] = SCR
+                    cfg["calibrated"] = True
+                    save_cfg(cfg)
+                    phase = "tablet"
+                    print(f"área da tela escolhida: {SCR}", flush=True)
+                    break
+        if stop["flag"]:
+            cleanup()
+            print("select cancelada", flush=True)
+            sys.exit(0)
+
+    # ---------------- fase 2: tablet (grab exclusivo do pad)
+    dev.grab()
+    push_state()
 
     def pen_down(x, y):
-        px, py = map_pos(x, y)
+        px, py, _ = map_pos(x, y)
         emit(ecodes.BTN_TOOL_PEN, 1)
         emit(ecodes.ABS_DISTANCE, 0)
         syn()
@@ -298,7 +308,7 @@ def serve():
         syn()
 
     def pen_move(x, y):
-        px, py = map_pos(x, y)
+        px, py, _ = map_pos(x, y)
         emit(ecodes.ABS_X, px)
         emit(ecodes.ABS_Y, py)
         emit(ecodes.ABS_PRESSURE, pressure)
@@ -310,52 +320,35 @@ def serve():
         emit(ecodes.BTN_TOOL_PEN, 0)
         syn()
 
-    print(
-        f"tablet ON pid={os.getpid()} phase={phase} pad={dev.path} "
-        f"X[{ax.min},{ax.max}] Y[{ay.min},{ay.max}] pressure={bool(pinfo)}",
-        flush=True,
-    )
+    print(f"tablet ON pid={os.getpid()} pad={dev.path} screen={SCR}", flush=True)
+    last_live = [0.0]
+    grabbed = True
     try:
         while not stop["flag"]:
             rs, _, _ = select.select([dev.fd], [], [], 1.0)
             if not rs:
                 continue
+            touched = False
             for ev in drain(dev):
                 if DEBUG:
                     print("pad:", ev, flush=True)
+                touched = True
                 if ev.type == ecodes.EV_ABS:
                     if ev.code == ecodes.ABS_MT_SLOT:
                         cur = ev.value
                     elif ev.code == ecodes.ABS_MT_TRACKING_ID:
                         if ev.value >= 0:
                             live.add(cur)
-                            if phase == "tablet":
-                                if active is None and pending is None:
-                                    pending = cur
-                            else:
-                                if calib_down is None:
-                                    calib_down = cur
+                            if active is None and pending is None:
+                                pending = cur
                             if len(live) >= 3:
                                 stop["flag"] = True
                         else:
                             live.discard(cur)
-                            if phase == "tablet":
-                                if active == cur:
-                                    lift = cur
-                                if pending == cur:
-                                    pending = None
-                            else:
-                                if calib_down == cur and cur in slots:
-                                    corners.append(to_norm(*slots[cur]))
-                                    calib_down = None
-                                    if len(corners) >= 2:
-                                        calib_region = norm_region(corners)
-                                        cfg["region"] = calib_region
-                                        cfg["calibrated"] = True
-                                        save_cfg(cfg)
-                                        set_region(calib_region)
-                                        phase = "tablet"
-                                        print(f"calibrado: {calib_region}", flush=True)
+                            if active == cur:
+                                lift = cur
+                            if pending == cur:
+                                pending = None
                     elif ev.code == ecodes.ABS_MT_POSITION_X:
                         slots.setdefault(cur, [ax.min, ay.min])[0] = ev.value
                     elif ev.code == ecodes.ABS_MT_POSITION_Y:
@@ -363,47 +356,37 @@ def serve():
                     elif ev.code == ecodes.ABS_PRESSURE and pinfo:
                         pressure = max(64, min(2047, int(ev.value * 2047 / max(1, pinfo.max))))
                 elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
-                    dirty = False
-                    if phase == "tablet":
-                        if pending is not None and active is None and pending in slots:
-                            x, y = slots[pending]
-                            if REG["rx0"] <= x <= REG["rx1"] and REG["ry0"] <= y <= REG["ry1"]:
-                                active = pending
-                                pen_down(x, y)
-                            pending = None
-                        if active is not None and active in slots and active != lift:
-                            pen_move(*slots[active])
-                        if lift is not None:
-                            if lift == active:
-                                pen_up()
-                            active = None
-                            nxt = next((s for s in live if s in slots), None)
-                            if nxt is not None:
-                                x, y = slots[nxt]
-                                if REG["rx0"] <= x <= REG["rx1"] and REG["ry0"] <= y <= REG["ry1"]:
-                                    active = nxt
-                                    pen_down(x, y)
-                            lift = None
-                    else:
-                        dirty = True
-                    if dirty or time.monotonic() - last_live[0] > 0.05:
-                        last_live[0] = time.monotonic()
-                        push_state()
+                    if pending is not None and active is None and pending in slots:
+                        active = pending
+                        pen_down(*slots[pending])
+                        pending = None
+                    if active is not None and active in slots and active != lift:
+                        pen_move(*slots[active])
+                    if lift is not None:
+                        if lift == active:
+                            pen_up()
+                        active = None
+                        nxt = next((s for s in live if s in slots), None)
+                        if nxt is not None:
+                            active = nxt
+                            pen_down(*slots[nxt])
+                        lift = None
+            if touched and live and time.monotonic() - last_live[0] > 0.05:
+                last_live[0] = time.monotonic()
+                x, y = slots.get(cur, (ax.min, ay.min))
+                _, _, frac = map_pos(x, y)
+                push_state({"live": [round(frac[0], 4), round(frac[1], 4)]})
     finally:
         try:
             if active is not None:
                 pen_up()
         finally:
-            CALIB_FILE.unlink(missing_ok=True)
-            if overlay is not None:
-                try:
-                    overlay.terminate()
-                except Exception:
-                    pass
-            dev.ungrab()
-            dev.close()
-            ui.close()
-            PID_FILE.unlink(missing_ok=True)
+            try:
+                if grabbed:
+                    dev.ungrab()
+            except Exception:
+                pass
+            cleanup()
         print("tablet OFF", flush=True)
 
 
@@ -490,7 +473,7 @@ def import_display_env():
     try:
         subprocess.run(
             ["systemctl", "--user", "import-environment",
-             "WAYLAND_DISPLAY", "DISPLAY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP"],
+             "WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP"],
             check=False, capture_output=True, timeout=5,
         )
     except Exception:
@@ -542,7 +525,7 @@ def recalibrate():
         time.sleep(0.5)
     cfg["calibrated"] = False
     save_cfg(cfg)
-    notify("Recalibração pendente: ligue (Ctrl+Alt+Shift+T) e faça os 2 toques.")
+    notify("Recalibração pendente: ligue (Ctrl+Alt+Shift+T) e arraste a nova área na tela.")
 
 
 if __name__ == "__main__":
