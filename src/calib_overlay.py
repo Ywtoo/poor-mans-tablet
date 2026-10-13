@@ -89,6 +89,9 @@ def apply_input_shape():
     x11["d"].sync()
 
 
+_ticks = [0]
+
+
 def poll():
     try:
         state["data"] = json.loads(CALIB_FILE.read_text())
@@ -102,6 +105,10 @@ def poll():
     if new_inter != drag["interactive"]:
         drag["interactive"] = new_inter
         apply_input_shape()
+    _ticks[0] += 1
+    if _ticks[0] % 50 == 0 and init_x11():  # ~2s: garante que continua no topo
+        x11["win"].raise_window()
+        x11["d"].flush()
     win.queue_draw()
     return True
 
@@ -145,21 +152,21 @@ def on_draw(_w, cr):
 
     if mode == "tablet":
         s = d.get("screen") or {"x0": 0, "y0": 0, "x1": 1, "y1": 1}
-        # contorno da área mapeada na própria tela
+        # contorno discreto da área mapeada (guia, não chama atenção)
         ax0, ay0, ax1, ay1 = s["x0"] * W, s["y0"] * H, s["x1"] * W, s["y1"] * H
-        cr.set_source_rgba(0, 0.9, 0.9, 0.06)
+        cr.set_source_rgba(0, 0.9, 0.9, 0.025)
         cr.rectangle(ax0, ay0, ax1 - ax0, ay1 - ay0)
         cr.fill()
-        cr.set_line_width(4)
-        cr.set_source_rgba(0, 0.9, 0.9, 0.9)
-        cr.rectangle(ax0 + 2, ay0 + 2, ax1 - ax0 - 4, ay1 - ay0 - 4)
+        cr.set_line_width(2)
+        cr.set_source_rgba(0, 0.9, 0.9, 0.45)
+        cr.rectangle(ax0 + 1, ay0 + 1, ax1 - ax0 - 2, ay1 - ay0 - 2)
         cr.stroke()
-        draw_text(cr, W / 2, 26, "MESA ATIVA (área ciano) — Ctrl+Alt+Shift+T sai · Ctrl+Alt+Shift+R muda a área · 3 dedos = fuga",
-                  15, (0, 0.9, 0.9, 0.9), align="center")
-        s_w = min(340.0, W * 0.28)
+        draw_text(cr, W / 2, 22, "mesa ativa · Ctrl+Alt+Shift+T sai · R muda a área · 3 dedos = fuga",
+                  12, (0, 0.9, 0.9, 0.4), align="center")
+        s_w = min(280.0, W * 0.22)
         s_h = s_w * (H / W if W else 0.6)
         px, py = W - s_w - 24, H - s_h - 24
-        cr.set_source_rgba(0.05, 0.05, 0.08, 0.6)
+        cr.set_source_rgba(0.05, 0.05, 0.08, 0.35)
         rounded_rect(cr, px, py, s_w, s_h, 12)
         cr.fill()
         cr.set_line_width(1.5)

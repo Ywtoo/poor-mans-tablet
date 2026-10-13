@@ -254,6 +254,12 @@ def serve():
         except Exception as e:
             print("overlay falhou:", e, flush=True)
 
+    def ensure_overlay():
+        if overlay["proc"] is not None and overlay["proc"].poll() is not None:
+            print("overlay morreu; relançando", flush=True)
+            overlay["proc"] = None
+        spawn_overlay()
+
     def cleanup(close_pad=True):
         CALIB_FILE.unlink(missing_ok=True)
         PID_FILE.unlink(missing_ok=True)
@@ -274,6 +280,7 @@ def serve():
         while not stop["flag"]:
             select.select([dev.fd], [], [], 0.2)
             list(drain(dev))
+            ensure_overlay()
             done = (read_calib() or {}).get("done")
             if done:
                 x0, y0 = min(done["x0"], done["x1"]), min(done["y0"], done["y1"])
@@ -327,6 +334,7 @@ def serve():
         while not stop["flag"]:
             rs, _, _ = select.select([dev.fd], [], [], 1.0)
             if not rs:
+                ensure_overlay()
                 continue
             touched = False
             for ev in drain(dev):
