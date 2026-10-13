@@ -178,10 +178,6 @@ def serve():
 
     ax = dev.absinfo(ecodes.ABS_MT_POSITION_X)
     ay = dev.absinfo(ecodes.ABS_MT_POSITION_Y)
-    try:
-        pinfo = dev.absinfo(ecodes.ABS_PRESSURE)
-    except KeyError:
-        pinfo = None
 
     caps = {
         ecodes.EV_KEY: [ecodes.BTN_TOOL_PEN, ecodes.BTN_STYLUS, ecodes.BTN_TOUCH],
@@ -206,7 +202,6 @@ def serve():
     slots, live = {}, set()
     active = pending = lift = None
     cur = 0
-    pressure = 1024
     phase = "select" if not cfg.get("calibrated") else "tablet"
     SCR = dict(cfg["screen"])
     overlay = {"proc": None}
@@ -279,7 +274,12 @@ def serve():
         print("fase select: aguardando retângulo da área", flush=True)
         while not stop["flag"]:
             select.select([dev.fd], [], [], 0.2)
-            list(drain(dev))
+            try:
+                list(drain(dev))
+            except OSError:
+                print("pad desapareceu; encerrando select", flush=True)
+                stop["flag"] = True
+                continue
             ensure_overlay()
             done = (read_calib() or {}).get("done")
             if done:
@@ -307,22 +307,22 @@ def serve():
         px, py, _ = map_pos(x, y)
         emit(ecodes.BTN_TOOL_PEN, 1)
         emit(ecodes.ABS_DISTANCE, 0)
-        syn()
         emit(ecodes.BTN_TOUCH, 1)
         emit(ecodes.ABS_X, px)
         emit(ecodes.ABS_Y, py)
-        emit(ecodes.ABS_PRESSURE, pressure)
+        emit(ecodes.ABS_PRESSURE, 1024)
         syn()
 
     def pen_move(x, y):
         px, py, _ = map_pos(x, y)
         emit(ecodes.ABS_X, px)
         emit(ecodes.ABS_Y, py)
-        emit(ecodes.ABS_PRESSURE, pressure)
+        emit(ecodes.ABS_PRESSURE, 1024)
         syn()
 
     def pen_up():
         emit(ecodes.BTN_TOUCH, 0)
+        emit(ecodes.ABS_PRESSURE, 0)
         emit(ecodes.ABS_DISTANCE, 1)
         emit(ecodes.BTN_TOOL_PEN, 0)
         syn()
@@ -337,7 +337,13 @@ def serve():
                 ensure_overlay()
                 continue
             touched = False
-            for ev in drain(dev):
+            try:
+                pad_events = list(drain(dev))
+            except OSError:
+                print("pad desapareceu; encerrando tablet", flush=True)
+                stop["flag"] = True
+                continue
+            for ev in pad_events:
                 if DEBUG:
                     print("pad:", ev, flush=True)
                 touched = True
@@ -361,8 +367,6 @@ def serve():
                         slots.setdefault(cur, [ax.min, ay.min])[0] = ev.value
                     elif ev.code == ecodes.ABS_MT_POSITION_Y:
                         slots.setdefault(cur, [ax.min, ay.min])[1] = ev.value
-                    elif ev.code == ecodes.ABS_PRESSURE and pinfo:
-                        pressure = max(64, min(2047, int(ev.value * 2047 / max(1, pinfo.max))))
                 elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
                     if pending is not None and active is None and pending in slots:
                         active = pending
