@@ -456,10 +456,16 @@ def keyboard_watch_loop():
             stop.wait(5)
             continue
         rs, _, _ = select.select(fds, [], [], 5)
-        for dev in keyboards.values():
-            if dev is None or dev.fd not in [r for r in rs]:
+        for path, dev in list(keyboards.items()):
+            if dev is None or dev.fd not in rs:
                 continue
-            for ev in drain(dev):
+            try:
+                events = list(drain(dev))
+            except OSError:
+                print(f"keyboard-watch: {path} desconectou", flush=True)
+                keyboards.pop(path, None)
+                continue
+            for ev in events:
                 if ev.type != ecodes.EV_KEY:
                     continue
                 if ev.code in MOD_KEYS:
