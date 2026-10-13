@@ -420,6 +420,7 @@ def keyboard_watch_loop():
     ALT = {ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT}
     SHIFT = {ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT}
     TRIGGER = ecodes.KEY_T
+    TRIGGER_R = ecodes.KEY_R
     held = set()
     keyboards = {}
     armed = True
@@ -458,13 +459,13 @@ def keyboard_watch_loop():
                         held.add(ev.code)
                     elif ev.value == 0:
                         held.discard(ev.code)
-                elif ev.code == TRIGGER:
+                elif ev.code in (TRIGGER, TRIGGER_R):
                     if ev.value == 1 and (held & CTRL) and (held & ALT) and (held & SHIFT) and armed:
                         now = time.monotonic()
                         if now - last_fire[0] > 0.5:
                             armed = False
                             last_fire[0] = now
-                            toggle()
+                            reselect() if ev.code == TRIGGER_R else toggle()
                     elif ev.value == 0:
                         armed = True
 
@@ -528,6 +529,19 @@ def recalibrate():
     notify("Recalibração pendente: ligue (Ctrl+Alt+Shift+T) e arraste a nova área na tela.")
 
 
+def reselect():
+    """Desliga (se ativo) e religa já em fase de seleção de área."""
+    pid = running_pid()
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        time.sleep(0.5)
+    cfg = load_cfg()
+    cfg["calibrated"] = False
+    save_cfg(cfg)
+    if spawn_serve():
+        notify("SELEÇÃO DE ÁREA: arraste um retângulo na tela com o mouse/touchpad normal.")
+
+
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "toggle"
     if action == "run":
@@ -538,6 +552,8 @@ if __name__ == "__main__":
         toggle()
     elif action == "calibrate":
         recalibrate()
+    elif action == "reselect":
+        reselect()
     elif action == "status":
         pid = running_pid()
         print(f"tablet rodando pid={pid}" if pid else "tablet parado")

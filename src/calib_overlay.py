@@ -144,11 +144,17 @@ def on_draw(_w, cr):
     cr.paint()
 
     if mode == "tablet":
-        cr.set_line_width(6)
-        cr.set_source_rgba(0, 0.9, 0.9, 0.85)
-        cr.rectangle(3, 3, W - 6, H - 6)
+        s = d.get("screen") or {"x0": 0, "y0": 0, "x1": 1, "y1": 1}
+        # contorno da área mapeada na própria tela
+        ax0, ay0, ax1, ay1 = s["x0"] * W, s["y0"] * H, s["x1"] * W, s["y1"] * H
+        cr.set_source_rgba(0, 0.9, 0.9, 0.06)
+        cr.rectangle(ax0, ay0, ax1 - ax0, ay1 - ay0)
+        cr.fill()
+        cr.set_line_width(4)
+        cr.set_source_rgba(0, 0.9, 0.9, 0.9)
+        cr.rectangle(ax0 + 2, ay0 + 2, ax1 - ax0 - 4, ay1 - ay0 - 4)
         cr.stroke()
-        draw_text(cr, W / 2, 26, "MESA DIGITALIZADORA ATIVA — Ctrl+Alt+Shift+T ou 3 dedos p/ sair",
+        draw_text(cr, W / 2, 26, "MESA ATIVA (área ciano) — Ctrl+Alt+Shift+T sai · Ctrl+Alt+Shift+R muda a área · 3 dedos = fuga",
                   15, (0, 0.9, 0.9, 0.9), align="center")
         s_w = min(340.0, W * 0.28)
         s_h = s_w * (H / W if W else 0.6)
@@ -160,7 +166,6 @@ def on_draw(_w, cr):
         cr.set_source_rgba(1, 1, 1, 0.35)
         rounded_rect(cr, px, py, s_w, s_h, 12)
         cr.stroke()
-        s = d.get("screen") or {"x0": 0, "y0": 0, "x1": 1, "y1": 1}
         cr.set_source_rgba(0, 0.9, 0.9, 0.18)
         cr.rectangle(px + s["x0"] * s_w, py + s["y0"] * s_h,
                      (s["x1"] - s["x0"]) * s_w, (s["y1"] - s["y0"]) * s_h)
