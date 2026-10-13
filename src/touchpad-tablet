@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+"""Touchpad -> mesa digitalizadora com atalho global (KDE Plasma 6 / Wayland).
+
+Atalho: Ctrl+Alt+Shift+T liga/desliga. 3 dedos no pad = desliga (emergência).
+No primeiro uso de cada área, abre calibração visual: toque 1 = canto
+superior-esquerdo da área útil do touchpad, toque 2 = canto inferior-direito.
+Enquanto ativa, uma sobreposição (camada do KWin, não rouba cliques) mostra
+a área mapeada.
+
+  run          residente: atalho por teclado + serviço D-Bus (usado pelo systemd)
+  toggle       liga/desliga
+  status       mostra estado (pid)
+  calibrate    força recalibração no próximo uso
+  serve        (interno) child que faz o trabalho pesado
+
+Config: ~/.config/touchpad-tablet.json
+  region x0,y0,x1,y1 em frações 0..1 do touchpad; calibrated bool
+"""
+import grp
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+CFG_PATH = Path.home() / ".config" / "touchpad-tablet.json"
+RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", f"/tmp/ts-{os.getuid()}")) / "touchpad-tablet"
+PID_FILE = RUN_DIR / "tablet.pid"
+CALIB_FILE = RUN_DIR / "calib.json"
+LOG_FILE = RUN_DIR / "daemon.log"
+OVERLAY = Path(__file__).resolve().parent / "calib_overlay.py"
+
+APP_ID = "dev.gabriel.touchpadtablet"
+DEBUG = bool(os.environ.get("TT_DEBUG"))
+
+DEFAULT_CFG = {
+    "deviceName": "elan touchpad",
+    "region": {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0},
+    "invertX": False,
+    "invertY": False,
+    "calibrated": False,
+}
+
+
+def load_cfg():
+    cfg = json.loads(json.dumps(DEFAULT_CFG))
+    if CFG_PATH.exists():
+        try:
+            user = json.loads(CFG_PATH.read_text())
+            for k in cfg:
+                if k == "region":
+                    cfg["region"].update(user.get("region", {}))
+                elif k in user:
+                    cfg[k] = user[k]
+        except Exception as e:
+            print(f"config inválida: {e}", file=sys.stderr)
+    else:
+        save_cfg(cfg)
+    r = cfg["region"]
+    r["x0"], r["x1"] = min(r["x0"], r["x1"]), max(r["x0"], r["x1"])
+    r["y0"], r["y1"] = min(r["y0"], r["y1"]), max(r["y0"], r["y1"])
+    return cfg
+
+
+def save_cfg(cfg):
+    CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CFG_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n")
+    tmp.replace(CFG_PATH)
+
+
+def write_calib(state):
+    try:
+        RUN_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = CALIB_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state))
+        tmp.replace(CALIB_FILE)
+    except OSError:
+        pass
+
+
+def notify(msg, title="Mesa digitalizadora", timeout=2000):
+    from shutil import which
+    if not which("notify-send"):
+        return
+    subprocess.run(
+        ["notify-send", "-a", APP_ID, "-t", str(timeout), title, msg],
+        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+
+
+def drain(dev):
+    while True:
+        ev = dev.read_one()
+        if ev is None:
+            return
+        yield ev
+
+
+def running_pid():
+    if not PID_FILE.exists():
+        return None
+    try:
+        pid = int(PID_FILE.read_text().strip())
+        os.kill(pid, 0)
+        return pid
+    except (ValueError, ProcessLookupError, PermissionError, OSError):
+        PID_FILE.unlink(missing_ok=True)
+        return None
+
+
+def spawn_serve():
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    log = open(LOG_FILE, "ab")
+    me = f"{sys.executable} {os.path.abspath(__file__)} serve"
+    try:
+        if grp.getgrnam("input").gr_gid in os.getgroups():
+            subprocess.Popen(me.split(), stdout=log, stderr=log, start_new_session=True)
+        else:
+            subprocess.Popen(["sg", "input", "-c", me], stdout=log, stderr=log, start_new_session=True)
+    except Exception as e:
+        notify(f"falha ao iniciar: {e}")
+        return False
+    return True
+
+
+def toggle():
+    pid = running_pid()
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        notify("DESATIVADA — touchpad voltou ao normal")
+        return
+    cfg = load_cfg()
+    if spawn_serve():
+        if cfg.get("calibrated"):
+            r = cfg["region"]
+            notify(f"ATIVADA — área x[{r['x0']:.2f}–{r['x1']:.2f}] y[{r['y0']:.2f}–{r['y1']:.2f}] → tela inteira. 3 dedos = desliga.")
+        else:
+            notify("CALIBRAÇÃO: toque 1 no canto SUPERIOR-ESQUERDO e toque 2 no INFERIOR-DIREITO da área útil do touchpad.")
+
+
+# ---------------------------------------------------------------- serve (child)
+def find_pad(hint):
+    from evdev import InputDevice, ecodes, list_devices
+    for path in list_devices():
+        try:
+            d = InputDevice(path)
+            ok = d.absinfo(ecodes.ABS_MT_POSITION_X) is not None
+        except (OSError, KeyError):
+            ok = False
+            d = None
+        if d is None:
+            continue
+        name = d.name.lower()
+        if "virtual" not in name and hint in name and ok:
+            return d
+        d.close()
+    return None
+
+
+def norm_region(corners):
+    xs = sorted(p[0] for p in corners)
+    ys = sorted(p[1] for p in corners)
+    x0, x1 = xs[0], xs[-1]
+    y0, y1 = ys[0], ys[-1]
+    if x1 - x0 < 0.05:
+        x1 = min(1.0, x0 + 0.05)
+        x0 = max(0.0, x1 - 0.05)
+    if y1 - y0 < 0.05:
+        y1 = min(1.0, y0 + 0.05)
+        y0 = max(0.0, y1 - 0.05)
+    return {"x0": round(x0, 4), "y0": round(y0, 4), "x1": round(x1, 4), "y1": round(y1, 4)}
+
+
+def serve():
+    from evdev import UInput, AbsInfo, ecodes
+
+    cfg = load_cfg()
+    dev = find_pad(cfg["deviceName"].lower())
+    if dev is None:
+        notify("Touchpad não encontrado ou sem acesso (grupo input?)", timeout=5000)
+        sys.exit(1)
+
+    ax = dev.absinfo(ecodes.ABS_MT_POSITION_X)
+    ay = dev.absinfo(ecodes.ABS_MT_POSITION_Y)
+    try:
+        pinfo = dev.absinfo(ecodes.ABS_PRESSURE)
+    except KeyError:
+        pinfo = None
+
+    caps = {
+        ecodes.EV_KEY: [ecodes.BTN_TOOL_PEN, ecodes.BTN_STYLUS, ecodes.BTN_TOUCH],
+        ecodes.EV_ABS: [
+            (ecodes.ABS_X, AbsInfo(value=0, min=0, max=32767, fuzz=0, flat=0, resolution=160)),
+            (ecodes.ABS_Y, AbsInfo(value=0, min=0, max=32767, fuzz=0, flat=0, resolution=160)),
+            (ecodes.ABS_PRESSURE, AbsInfo(value=0, min=0, max=2047, fuzz=0, flat=0, resolution=8)),
+            (ecodes.ABS_DISTANCE, AbsInfo(value=0, min=0, max=1, fuzz=0, flat=0, resolution=1)),
+        ],
+    }
+    ui = UInput(caps, name="Touchpad-Tablet-Virtual")
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    PID_FILE.write_text(str(os.getpid()))
+    stop = {"flag": False}
+
+    def on_term(_sig, _frm):
+        stop["flag"] = True
+
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGINT, on_term)
+    dev.grab()
+
+    REG = {}
+
+    def set_region(r):
+        REG["rx0"] = ax.min + (ax.max - ax.min) * r["x0"]
+        REG["rx1"] = ax.min + (ax.max - ax.min) * r["x1"]
+        REG["ry0"] = ay.min + (ay.max - ay.min) * r["y0"]
+        REG["ry1"] = ay.min + (ay.max - ay.min) * r["y1"]
+
+    slots, live = {}, set()
+    active = pending = lift = None
+    cur = 0
+    pressure = 1024
+    phase = "calib" if not cfg.get("calibrated") else "tablet"
+    corners = []
+    calib_pos = None          # posição do toque atual na calibração
+    calib_down = None         # slot em uso na calibração
+    calib_region = None
+    last_live = [0.0]
+
+    KEY_CODES = {ecodes.BTN_TOOL_PEN, ecodes.BTN_STYLUS, ecodes.BTN_TOUCH}
+
+    def emit(code, value):
+        if DEBUG:
+            print("pen:", hex(code), value, flush=True)
+        ui.write(ecodes.EV_KEY if code in KEY_CODES else ecodes.EV_ABS, code, value)
+
+    def syn():
+        ui.write(ecodes.EV_SYN, ecodes.SYN_REPORT, 0)
+        ui.syn()
+
+    def to_norm(x, y):
+        return [
+            round(max(0.0, min(1.0, (x - ax.min) / max(1, ax.max - ax.min))), 4),
+            round(max(0.0, min(1.0, (y - ay.min) / max(1, ay.max - ay.min))), 4),
+        ]
+
+    def push_state():
+        st = {"mode": phase, "corners": corners}
+        if phase == "tablet":
+            st["region"] = calib_region or cfg["region"]
+        if live and cur in slots:
+            st["live"] = to_norm(*slots[cur])
+        else:
+            st["live"] = None
+        write_calib(st)
+
+    # estado inicial + sobreposição
+    if phase == "tablet":
+        calib_region = cfg["region"]
+        set_region(cfg["region"])
+    write_calib({"mode": phase, "corners": [], "live": None,
+                 "region": cfg["region"] if phase == "tablet" else None})
+    overlay = None
+    if OVERLAY.exists():
+        try:
+            overlay = subprocess.Popen(
+                [sys.executable, str(OVERLAY)],
+                stdout=open(RUN_DIR / "overlay.log", "ab"),
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except Exception as e:
+            print("overlay falhou:", e, flush=True)
+
+    def map_pos(x, y):
+        nx = max(0.0, min(1.0, (x - REG["rx0"]) / max(1.0, REG["rx1"] - REG["rx0"])))
+        ny = max(0.0, min(1.0, (y - REG["ry0"]) / max(1.0, REG["ry1"] - REG["ry0"])))
+        if cfg["invertX"]:
+            nx = 1.0 - nx
+        if cfg["invertY"]:
+            ny = 1.0 - ny
+        return int(nx * 32767), int(ny * 32767)
+
+    def pen_down(x, y):
+        px, py = map_pos(x, y)
+        emit(ecodes.BTN_TOOL_PEN, 1)
+        emit(ecodes.ABS_DISTANCE, 0)
+        syn()
+        emit(ecodes.BTN_TOUCH, 1)
+        emit(ecodes.ABS_X, px)
+        emit(ecodes.ABS_Y, py)
+        emit(ecodes.ABS_PRESSURE, pressure)
+        syn()
+
+    def pen_move(x, y):
+        px, py = map_pos(x, y)
+        emit(ecodes.ABS_X, px)
+        emit(ecodes.ABS_Y, py)
+        emit(ecodes.ABS_PRESSURE, pressure)
+        syn()
+
+    def pen_up():
+        emit(ecodes.BTN_TOUCH, 0)
+        emit(ecodes.ABS_DISTANCE, 1)
+        emit(ecodes.BTN_TOOL_PEN, 0)
+        syn()
+
+    print(
+        f"tablet ON pid={os.getpid()} phase={phase} pad={dev.path} "
+        f"X[{ax.min},{ax.max}] Y[{ay.min},{ay.max}] pressure={bool(pinfo)}",
+        flush=True,
+    )
+    try:
+        while not stop["flag"]:
+            rs, _, _ = select.select([dev.fd], [], [], 1.0)
+            if not rs:
+                continue
+            for ev in drain(dev):
+                if DEBUG:
+                    print("pad:", ev, flush=True)
+                if ev.type == ecodes.EV_ABS:
+                    if ev.code == ecodes.ABS_MT_SLOT:
+                        cur = ev.value
+                    elif ev.code == ecodes.ABS_MT_TRACKING_ID:
+                        if ev.value >= 0:
+                            live.add(cur)
+                            if phase == "tablet":
+                                if active is None and pending is None:
+                                    pending = cur
+                            else:
+                                if calib_down is None:
+                                    calib_down = cur
+                            if len(live) >= 3:
+                                stop["flag"] = True
+                        else:
+                            live.discard(cur)
+                            if phase == "tablet":
+                                if active == cur:
+                                    lift = cur
+                                if pending == cur:
+                                    pending = None
+                            else:
+                                if calib_down == cur and cur in slots:
+                                    corners.append(to_norm(*slots[cur]))
+                                    calib_down = None
+                                    if len(corners) >= 2:
+                                        calib_region = norm_region(corners)
+                                        cfg["region"] = calib_region
+                                        cfg["calibrated"] = True
+                                        save_cfg(cfg)
+                                        set_region(calib_region)
+                                        phase = "tablet"
+                                        print(f"calibrado: {calib_region}", flush=True)
+                    elif ev.code == ecodes.ABS_MT_POSITION_X:
+                        slots.setdefault(cur, [ax.min, ay.min])[0] = ev.value
+                    elif ev.code == ecodes.ABS_MT_POSITION_Y:
+                        slots.setdefault(cur, [ax.min, ay.min])[1] = ev.value
+                    elif ev.code == ecodes.ABS_PRESSURE and pinfo:
+                        pressure = max(64, min(2047, int(ev.value * 2047 / max(1, pinfo.max))))
+                elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
+                    dirty = False
+                    if phase == "tablet":
+                        if pending is not None and active is None and pending in slots:
+                            x, y = slots[pending]
+                            if REG["rx0"] <= x <= REG["rx1"] and REG["ry0"] <= y <= REG["ry1"]:
+                                active = pending
+                                pen_down(x, y)
+                            pending = None
+                        if active is not None and active in slots and active != lift:
+                            pen_move(*slots[active])
+                        if lift is not None:
+                            if lift == active:
+                                pen_up()
+                            active = None
+                            nxt = next((s for s in live if s in slots), None)
+                            if nxt is not None:
+                                x, y = slots[nxt]
+                                if REG["rx0"] <= x <= REG["rx1"] and REG["ry0"] <= y <= REG["ry1"]:
+                                    active = nxt
+                                    pen_down(x, y)
+                            lift = None
+                    else:
+                        dirty = True
+                    if dirty or time.monotonic() - last_live[0] > 0.05:
+                        last_live[0] = time.monotonic()
+                        push_state()
+    finally:
+        try:
+            if active is not None:
+                pen_up()
+        finally:
+            CALIB_FILE.unlink(missing_ok=True)
+            if overlay is not None:
+                try:
+                    overlay.terminate()
+                except Exception:
+                    pass
+            dev.ungrab()
+            dev.close()
+            ui.close()
+            PID_FILE.unlink(missing_ok=True)
+        print("tablet OFF", flush=True)
+
+
+# ---------------------------------------------------------------- run (resident)
+DBUS_SERVICE = APP_ID
+DBUS_PATH = "/dev/gabriel/touchpadtablet"
+DBUS_IFACE = "dev.gabriel.TouchpadTablet"
+
+NODE_XML = f"""
+<node>
+  <interface name="{DBUS_IFACE}">
+    <method name="Toggle"/>
+    <method name="Status"><arg name="running" type="s" direction="out"/></method>
+  </interface>
+</node>
+"""
+
+KEYBOARD_STOP = threading.Event()
+
+
+def keyboard_watch_loop():
+    """Passivamente monitora teclados reais por Ctrl+Alt+Shift+T (sem grab)."""
+    from evdev import InputDevice, ecodes, list_devices
+
+    MOD_KEYS = {
+        ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL,
+        ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT,
+        ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT,
+    }
+    CTRL = {ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL}
+    ALT = {ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT}
+    SHIFT = {ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT}
+    TRIGGER = ecodes.KEY_T
+    held = set()
+    keyboards = {}
+    armed = True
+    last_fire = [0.0]
+    stop = KEYBOARD_STOP
+
+    while not stop.is_set():
+        for path in list_devices():
+            if path in keyboards:
+                continue
+            try:
+                d = InputDevice(path)
+            except OSError:
+                keyboards[path] = None
+                continue
+            keys = set(d.capabilities().get(ecodes.EV_KEY, []))
+            if TRIGGER in keys and keys & CTRL and keys & ALT and keys & SHIFT and "virtual" not in d.name.lower():
+                keyboards[path] = d
+                print(f"keyboard-watch: {path} ({d.name})", flush=True)
+            else:
+                d.close()
+                keyboards[path] = None
+        fds = [d.fd for d in keyboards.values() if d is not None]
+        if not fds:
+            stop.wait(5)
+            continue
+        rs, _, _ = select.select(fds, [], [], 5)
+        for dev in keyboards.values():
+            if dev is None or dev.fd not in [r for r in rs]:
+                continue
+            for ev in drain(dev):
+                if ev.type != ecodes.EV_KEY:
+                    continue
+                if ev.code in MOD_KEYS:
+                    if ev.value == 1:
+                        held.add(ev.code)
+                    elif ev.value == 0:
+                        held.discard(ev.code)
+                elif ev.code == TRIGGER:
+                    if ev.value == 1 and (held & CTRL) and (held & ALT) and (held & SHIFT) and armed:
+                        now = time.monotonic()
+                        if now - last_fire[0] > 0.5:
+                            armed = False
+                            last_fire[0] = now
+                            toggle()
+                    elif ev.value == 0:
+                        armed = True
+
+
+def import_display_env():
+    try:
+        subprocess.run(
+            ["systemctl", "--user", "import-environment",
+             "WAYLAND_DISPLAY", "DISPLAY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP"],
+            check=False, capture_output=True, timeout=5,
+        )
+    except Exception:
+        pass
+
+
+def run_service():
+    import_display_env()
+    threading.Thread(target=keyboard_watch_loop, daemon=True, name="kbd-watch").start()
+    try:
+        import gi
+        gi.require_version("GLib", "2.0")
+        gi.require_version("Gio", "2.0")
+        from gi.repository import GLib, Gio
+    except Exception as e:
+        notify(f"gi/GLib indisponível: {e}", timeout=5000)
+        return
+
+    app = Gio.Application(application_id=DBUS_SERVICE)
+
+    def on_startup(application):
+        conn = application.get_dbus_connection()
+        node = Gio.DBusNodeInfo.new_for_xml(NODE_XML)
+
+        def handle(_c, _s, _p, _i, method, _params, invocation):
+            if method == "Toggle":
+                toggle()
+                invocation.return_value(GLib.Variant("()", ()))
+            elif method == "Status":
+                pid = running_pid()
+                invocation.return_value(GLib.Variant("(s)", (str(pid) if pid else "",)))
+            else:
+                invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
+
+        conn.register_object(DBUS_PATH, node.interfaces[0], handle, None, None)
+        application.hold()
+        print("dbus Toggle disponível; atalho Ctrl+Alt+Shift+T via keyboard-watch", flush=True)
+
+    app.connect("startup", on_startup)
+    app.connect("activate", lambda a: None)
+    app.run([])
+
+
+def recalibrate():
+    cfg = load_cfg()
+    pid = running_pid()
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        time.sleep(0.5)
+    cfg["calibrated"] = False
+    save_cfg(cfg)
+    notify("Recalibração pendente: ligue (Ctrl+Alt+Shift+T) e faça os 2 toques.")
+
+
+if __name__ == "__main__":
+    action = sys.argv[1] if len(sys.argv) > 1 else "toggle"
+    if action == "run":
+        run_service()
+    elif action == "serve":
+        serve()
+    elif action == "toggle":
+        toggle()
+    elif action == "calibrate":
+        recalibrate()
+    elif action == "status":
+        pid = running_pid()
+        print(f"tablet rodando pid={pid}" if pid else "tablet parado")
+        sys.exit(0 if pid else 1)
+    else:
+        print(__doc__)
