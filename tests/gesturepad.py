@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pad falso com cenário completo: mira (1 dedo sem botão), desenha (1 dedo +
 BTN_LEFT), double-tap+segurar desenha, pinça amplia a área (2 dedos), pan move
-a área e por último a linha horizontal na base (2 dedos) que DESLIGA a mesa.
+a área e por último o gesto de saída: 2 dedos parados na lateral direita + um
+3o passando na vertical, que deve DESLIGAR a mesa.
 Uso: python3 gesturepad.py [segundos]; cenário começa 8s após o início."""
 import math
 import sys
@@ -91,16 +92,17 @@ while time.time() - t0 < secs:
         time.sleep(0.05)
     frame(0, tid=-1)
     time.sleep(0.4)
-    # 6) swipe na faixa de baixo: 2 dedos (y>0.72*range) em linha horizontal
-    #    percorrendo >55% da largura em <1.2s -> a mesa deve DESLIGAR
-    frame(0, tid=40, x=500, y=1700)
-    frame(1, tid=41, x=900, y=1800)
-    for i in range(1, 14):
-        frame(0, x=500 + 150 * i, y=1700 + 10 * i)
-        frame(1, x=900 + 150 * i, y=1800 + 10 * i)
-        time.sleep(0.05)
+    # 6) saída: 2 dedos parados na lateral direita + 3o varrendo na vertical
+    frame(0, tid=40, x=2950, y=900)
+    frame(1, tid=41, x=3050, y=1300)
+    time.sleep(0.1)
+    frame(2, tid=42, x=400, y=250)
+    for i in range(1, 13):
+        frame(2, y=250 + 140 * i)
+        time.sleep(0.06)
     frame(0, tid=-1)
     frame(1, tid=-1)
+    frame(2, tid=-1)
     time.sleep(0.4)
     print("cenário completo", flush=True)
 ui.close()

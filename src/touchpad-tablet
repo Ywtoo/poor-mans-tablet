@@ -7,12 +7,13 @@ Fluxo:
   grabado depois da seleção). A área escolhida na tela passa a ser o domínio
   do touchpad: o pad inteiro mapeia esse retângulo com posição absoluta.
   No modo mesa: 1 dedo mira/move. Desenhar: segurar o BOTÃO do pad, ou
-  dois toques rápidos (escreve enquanto o dedo ficar em cima), ou CapsLock
-  ligado (qualquer toque desenha direto). 2 dedos = pinça redimensiona /
-  arrasta move a área (proporção do pad preservada). 2 dedos na FAIXA DE
-  BAIXO do pad desenhando uma linha horizontal = liga/desliga a mesa (funciona
-  até com ela desligada). 3 dedos desliga (emergência). Desliga também com o
-  mesmo atalho do teclado.
+  dois toques rápidos (escreve enquanto o dedo ficar em cima), ou
+  SEGURANDO o Shift do teclado (igual quando se faz maiúscula: segurou
+  escreve, soltou parou) — CapsLock ligado também escreve direto.
+  2 dedos = pinça redimensiona / arrasta move a área (proporção do pad
+  preservada). LIGA/DESLIGA: com a mesa desligada ou ligada, 2 dedos em
+  qualquer ponto da MESMA lateral do pad + um 3o dedo descendo/subindo.
+  4 dedos = saída de emergência. Atalho: Ctrl+Alt+Shift+T.
 
   run | serve | toggle | status | calibrate (força nova seleção de área)
 
@@ -37,6 +38,11 @@ PID_FILE = RUN_DIR / "tablet.pid"
 CALIB_FILE = RUN_DIR / "calib.json"
 LOG_FILE = RUN_DIR / "daemon.log"
 OVERLAY = Path(__file__).resolve().parent / "calib_overlay.py"
+
+#Gesto liga/desliga: 2 dedos na MESMA lateral + 3o varrendo na vertical
+SIDE_BAND = 0.35    # lateral = últimos 35% da largura de cada lado
+SWIPE3_DIST = 0.35  # o 3o dedo percorre >= 35% da altura (a contar de onde encostou)
+SWIPE3_TIME = 2.5   # em ate 2,5 s
 
 APP_ID = "dev.gabriel.touchpadtablet"
 DEBUG = bool(os.environ.get("TT_DEBUG"))
@@ -145,41 +151,26 @@ def caps_on():
     return v
 
 
-def swipe_update(st, pts, ax, ay, now):
-    """Máquina de estados do gesto 'linha horizontal com 2 dedos na base'.
+def swipe3_check(pts, ax, ay, now):
+    """True se, com 3 dedos, 2 estão na MESMA lateral e o 3o varreu a vertical.
 
-    st é um dict compartilhado entre chamadas. Retorna True no instante em
-    que o gesto se completa, None enquanto em andamento/morto.
+    pts: 3 entradas (x, y, y_on_down, t_on_down). Sem estado: os 2 da lateral
+    podem tremer/balançar, só importa estarem na banda lateral AGORA.
     """
+    if len(pts) != 3:
+        return False
     xr = max(1, ax.max - ax.min)
     yr = max(1, ay.max - ay.min)
-    band = ay.min + 0.72 * yr
-    if len(pts) < 2:
-        st.clear()
-        return None
-    if st.get("dead"):
-        return None
-    p0, p1 = pts[0], pts[1]
-    cx = (p0[0] + p1[0]) / 2.0
-    dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-    if not st:
-        if p0[1] > band and p1[1] > band:
-            st["x0"] = cx
-            st["t0"] = now
-            st["d0"] = max(1.0, dist)
-        return None
-    if dist < 0.6 * st["d0"] or dist > 1.6 * st["d0"]:
-        st.clear()
-        st["dead"] = True
-        return None
-    if now - st["t0"] > 1.2:
-        st.clear()
-        st["dead"] = True
-        return None
-    if abs(cx - st["x0"]) >= 0.55 * xr:
-        st.clear()
-        return True
-    return None
+    lo = ax.min + SIDE_BAND * xr
+    hi = ax.max - SIDE_BAND * xr
+    for s_idx in range(3):
+        others = [pts[i] for i in range(3) if i != s_idx]
+        if all(p[0] < lo for p in others) or all(p[0] > hi for p in others):
+            x, y, dy0, dt0 = pts[s_idx]
+            base = dy0 if dy0 is not None else y
+            if (now - (dt0 or 0.0)) <= SWIPE3_TIME and abs(y - base) >= SWIPE3_DIST * yr:
+                return True
+    return False
 
 
 def spawn_serve():
@@ -201,16 +192,17 @@ def toggle():
     pid = running_pid()
     if pid:
         os.kill(pid, signal.SIGTERM)
-        notify("DESATIVADA — touchpad normal. Linha horizontal com 2 dedos na base reativa.")
+        notify("DESATIVADA — touchpad normal. 2 dedos parados num lado + 3o passando na vertical reativa.")
         return
     cfg = load_cfg()
     if spawn_serve():
         if cfg.get("calibrated"):
             s = cfg["screen"]
-            notify("ATIVADA — desenha: botão do pad, 2 toques rápidos ou CapsLock ligado. "
-                   "2 dedos: pinça/move a área; linha na base desliga; 3 dedos = fuga. "
+            notify("ATIVADA — desenha: botão do pad, 2 toques rápidos, ou SHIFT SEGURADO "
+                   "(igual maiúscula; CapsLock ligado idem). 2 dedos: pinça/move a área; "
+                   "2 dedos numa lateral + 3o descendo/subindo desliga; 4 dedos = fuga. "
                    f"Tela x[{s['x0']:.2f}–{s['x1']:.2f}] y[{s['y0']:.2f}–{s['y1']:.2f}].",
-                   timeout=4000)
+                   timeout=5000)
         else:
             notify("SELECIONE A ÁREA: arraste um retângulo na tela com o mouse/touchpad.")
 
@@ -296,7 +288,7 @@ def serve():
     signal.signal(signal.SIGTERM, on_term)
     signal.signal(signal.SIGINT, on_term)
 
-    slots, live = {}, set()
+    slots, live, down_t, down_y = {}, set(), {}, {}
     cur = 0
     phase = "select" if not cfg.get("calibrated") else "tablet"
     SCR = dict(cfg["screen"])
@@ -403,7 +395,30 @@ def serve():
     gprev = None
     pen = {"present": False, "touch": False}
     stylus = False
-    swipe_off = {}
+    kbs = {}
+    kbd_shift = set()
+
+    def open_keyboards():
+        from evdev import InputDevice as IDev, list_devices
+        for path in list_devices():
+            if path in kbs:
+                continue
+            try:
+                kd = IDev(path)
+            except OSError:
+                kbs[path] = None
+                continue
+            try:
+                keys = set(kd.capabilities().get(ecodes.EV_KEY, []))
+            except OSError:
+                kd.close()
+                kbs[path] = None
+                continue
+            if (keys & {ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT}) and "virtual" not in kd.name.lower():
+                kbs[path] = kd
+            else:
+                kd.close()
+                kbs[path] = None
     tap = {"t": None, "pos": None}
     stroke = {"down": False, "t0": 0.0, "moved": 0.0, "pos": None, "taplock": False}
 
@@ -469,17 +484,40 @@ def serve():
         print(f"área ajustada: {SCR}", flush=True)
 
     print(f"tablet ON pid={os.getpid()} pad={dev.path} screen={SCR}", flush=True)
-    print("1 dedo: mover · desenha com botão/2-toques-rápidos/CapsLock · "
-          "2 dedos: pinça/move a área · linha na base ou 3 dedos: sair", flush=True)
+    print("1 dedo: mover · desenha com botão/2-toques-rápidos/Shift segurando/CapsLock · "
+          "2 dedos: pinça/move a área · 2 na mesma lateral + 3o na vertical: sair · 4 dedos: fuga", flush=True)
     last_live = [0.0]
+    last_kbd_scan = [0.0]
     grabbed = True
+    open_keyboards()
     try:
         while not stop["flag"]:
-            rs, _, _ = select.select([dev.fd], [], [], 1.0)
+            fds = [dev.fd] + [kd.fd for kd in kbs.values() if kd]
+            rs, _, _ = select.select(fds, [], [], 1.0)
             if not rs:
                 ensure_overlay()
+                if time.monotonic() - last_kbd_scan[0] > 10:
+                    last_kbd_scan[0] = time.monotonic()
+                    open_keyboards()
                 continue
+            for path, kd in list(kbs.items()):
+                if kd is None or kd.fd not in rs:
+                    continue
+                try:
+                    kev = list(drain(kd))
+                except OSError:
+                    print(f"kbd-watch(serve): {path} desconectou", flush=True)
+                    kbs.pop(path, None)
+                    continue
+                for ev in kev:
+                    if ev.type == ecodes.EV_KEY and ev.code in (ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT):
+                        if ev.value:
+                            kbd_shift.add(ev.code)
+                        else:
+                            kbd_shift.discard(ev.code)
             touched = False
+            if dev.fd not in rs:
+                continue
             try:
                 pad_events = list(drain(dev))
             except OSError:
@@ -496,13 +534,19 @@ def serve():
                     elif ev.code == ecodes.ABS_MT_TRACKING_ID:
                         if ev.value >= 0:
                             live.add(cur)
+                            down_t[cur] = time.monotonic()
+                            down_y[cur] = None
                         else:
                             live.discard(cur)
                             slots.pop(cur, None)
+                            down_t.pop(cur, None)
+                            down_y.pop(cur, None)
                     elif ev.code == ecodes.ABS_MT_POSITION_X:
                         slots.setdefault(cur, [ax.min, ay.min])[0] = ev.value
                     elif ev.code == ecodes.ABS_MT_POSITION_Y:
                         slots.setdefault(cur, [ax.min, ay.min])[1] = ev.value
+                        if cur in down_y and down_y[cur] is None:
+                            down_y[cur] = ev.value
                 elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_LEFT:
                     btn_down = bool(ev.value)
                 elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_RIGHT:
@@ -511,29 +555,32 @@ def serve():
                         emit(ecodes.BTN_STYLUS, 1 if stylus else 0)
                         syn()
                 elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
-                    if len(live) >= 3:
+                    if len(live) >= 4:
                         stop["flag"] = True
                         continue
                     now = time.monotonic()
-                    pts = [slots[s] for s in sorted(live) if s in slots]
+                    pts = [(slots[s][0], slots[s][1], down_y.get(s), down_t.get(s))
+                           for s in sorted(live) if s in slots]
+                    if len(pts) == 3:
+                        pen_hide()
+                        stroke["down"] = False
+                        stroke["taplock"] = False
+                        tap["t"] = None
+                        if gprev is not None:
+                            gesture_commit()
+                            gprev = None
+                        if swipe3_check(pts, ax, ay, now):
+                            print("3dedos: liga/desliga disparou", flush=True)
+                            notify("DESATIVADA — 2 dedos na lateral + passada vertical")
+                            stop["flag"] = True
+                        continue
                     if len(pts) >= 2:
                         pen_hide()
                         stroke["down"] = False
                         stroke["taplock"] = False
                         tap["t"] = None
-                        done = None if swipe_off.get("dead") else swipe_update(swipe_off, pts, ax, ay, now)
-                        if done is True:
-                            notify("DESATIVADA — linha horizontal com 2 dedos")
-                            stop["flag"] = True
-                            continue
-                        if swipe_off and not swipe_off.get("dead"):
-                            if gprev is not None:
-                                gesture_commit()
-                                gprev = None
-                            continue
                         gesture_apply(pts[0], pts[1])
                         continue
-                    swipe_off.clear()
                     if gprev is not None:
                         gesture_commit()
                         gprev = None
@@ -555,7 +602,7 @@ def serve():
                                 stroke["moved"] += math.hypot(p[0] - stroke["pos"][0],
                                                               p[1] - stroke["pos"][1])
                             stroke["pos"] = p
-                        pen_frame(p[0], p[1], caps_on() or btn_down or stroke["taplock"])
+                        pen_frame(p[0], p[1], caps_on() or bool(kbd_shift) or btn_down or stroke["taplock"])
                     else:
                         if stroke["down"]:
                             xr = max(1, ax.max - ax.min)
@@ -666,7 +713,7 @@ def keyboard_watch_loop():
                         held.add(ev.code)
                     elif ev.value == 0:
                         held.discard(ev.code)
-                elif ev.code in (TRIGGER, TRIGGER_R):
+                if ev.code in (TRIGGER, TRIGGER_R):
                     if ev.value == 1 and (held & CTRL) and (held & ALT) and (held & SHIFT) and armed:
                         now = time.monotonic()
                         if now - last_fire[0] > 0.5:
@@ -678,7 +725,7 @@ def keyboard_watch_loop():
 
 
 def pad_gesture_watch_loop():
-    """Mesa desligada: 2 dedos na base do pad + linha horizontal liga a mesa.
+    """Mesa desligada: 2 dedos ancorados na lateral + 3o passando na vertical liga a mesa.
 
     Não grabba o dispositivo; quando a mesa está ON o serve grabba e este
     loop só recebe silêncio (e ainda checa running_pid por segurança).
@@ -688,8 +735,7 @@ def pad_gesture_watch_loop():
     cfg = load_cfg()
     dev = None
     ax = ay = None
-    slots, live, cur = {}, set(), 0
-    st = {}
+    slots, live, down_t, down_y, cur = {}, set(), {}, {}, 0
     last_fire = 0.0
     while not KEYBOARD_STOP.is_set():
         if dev is None:
@@ -699,8 +745,7 @@ def pad_gesture_watch_loop():
                 continue
             ax = dev.absinfo(ecodes.ABS_MT_POSITION_X)
             ay = dev.absinfo(ecodes.ABS_MT_POSITION_Y)
-            slots, live, cur = {}, set(), 0
-            st.clear()
+            slots, live, down_t, down_y, cur = {}, set(), {}, {}, 0
             print(f"pad-gesture-watch: {dev.path} ({dev.name})", flush=True)
         rs, _, _ = select.select([dev.fd], [], [], 2.0)
         if not rs:
@@ -718,7 +763,8 @@ def pad_gesture_watch_loop():
         if running_pid() is not None:
             slots.clear()
             live.clear()
-            st.clear()
+            down_t.clear()
+            down_y.clear()
             continue
         for ev in events:
             if ev.type == ecodes.EV_ABS:
@@ -727,19 +773,27 @@ def pad_gesture_watch_loop():
                 elif ev.code == ecodes.ABS_MT_TRACKING_ID:
                     if ev.value >= 0:
                         live.add(cur)
+                        down_t[cur] = time.monotonic()
+                        down_y[cur] = None
                     else:
                         live.discard(cur)
                         slots.pop(cur, None)
+                        down_t.pop(cur, None)
+                        down_y.pop(cur, None)
                 elif ev.code == ecodes.ABS_MT_POSITION_X:
                     slots.setdefault(cur, [ax.min, ay.min])[0] = ev.value
                 elif ev.code == ecodes.ABS_MT_POSITION_Y:
                     slots.setdefault(cur, [ax.min, ay.min])[1] = ev.value
+                    if cur in down_y and down_y[cur] is None:
+                        down_y[cur] = ev.value
             elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
-                pts = [slots[s] for s in sorted(live) if s in slots]
-                if swipe_update(st, pts, ax, ay, time.monotonic()) is True:
-                    now = time.monotonic()
-                    if running_pid() is None and now - last_fire > 1.0:
+                now = time.monotonic()
+                pts = [(slots[s][0], slots[s][1], down_y.get(s), down_t.get(s))
+                       for s in sorted(live) if s in slots]
+                if swipe3_check(pts, ax, ay, now):
+                    if running_pid() is None and now - last_fire > 1.5:
                         last_fire = now
+                        print("pad-gesture-watch: 3dedos disparou", flush=True)
                         toggle()
     if dev is not None:
         try:

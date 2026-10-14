@@ -20,22 +20,26 @@ No modo mesa:
 | 1 dedo deslizando | mira/move a caneta (sem traço) |
 | Segurar o **botão do pad** + dedo | desenha |
 | **2 toques rápidos** e segurar o dedo no 2º | desenha enquanto o dedo ficar em cima |
-| **CapsLock ligado** | qualquer toque desenha direto |
+| **Segurar o Shift** do teclado (como pra fazer maiúscula) | enquanto segurado, qualquer toque desenha direto; soltou, para. **CapsLock ON** faz o mesmo em modo contínuo |
 | Botão direito do pad | botão da caneta (BTN_STYLUS) |
 | 2 dedos: **pinça** | redimensiona a área mapeada |
 | 2 dedos: **arrastar juntos** | move a área mapeada |
-| 2 dedos na **faixa de baixo** + linha horizontal | liga/desliga a mesa (funciona até com ela desligada) |
-| 3 dedos | desliga (emergência) |
+| **2 dedos na mesma lateral (esq ou dir) + 3º descendo/subendo** | liga/desliga a mesa (funciona até com ela desligada; os 2 da lateral podem tremer) |
+| 4 dedos | desliga (saída de emergência) |
 
 ## Como funciona (gestos)
 
-O protocolo MT do kernel (protocolo B) reporta cada dedo num "slot"
+O protocolo MT do kernel (protocolo B) reporta cada dedo num "slot" separado
 (`ABS_MT_SLOT` + `TRACKING_ID` + `POSITION_X/Y`). O libinput só entende
-rolagem/tap etc. do que já é configurado; aqui o daemon lê os eventos crus e
-calcula os gestos diretamente: pinça = variação da distância entre 2 dedos,
-pan = movimento do centroide, swipe = centroide partindo da base e cruzando
-55% da largura em <1,2 s. O pad é grabado exclusivamente (EVIOCGRAB) enquanto
-a mesa está ON e os traços saem numa caneta virtual uinput
+rolagem/tap/etc. — o conjunto de gestos dele é fixo no código, não dá pra
+adicionar gestos personalizados por fora; por isso o daemon lê os eventos
+**crus** e calcula tudo diretamente: pinça = variação da distância entre 2
+dedos, pan = movimento do centroide, liga/desliga = checagem a cada frame, sem
+máquina de estados: com 3 dedos em contato, se 2 estão na banda lateral (35%
+junto da esquerda OU da direita — podem tremer) e o terceiro varreu ≥35% da
+altura a contar de onde encostou (em até 2,5 s), dispara. O pad é grabado
+exclusivamente (EVIOCGRAB) enquanto a mesa
+está ON e os traços saem numa caneta virtual uinput
 (BTN_TOOL_PEN + ABS_X/Y/PRESSURE/DISTANCE) que o KWin/libinput trata como
 tablet.
 
@@ -75,5 +79,6 @@ tests/fakepad.py       pad falso com stroke repetido
 ## Notas
 
 - Sem logout/login, o daemon usa `sg input` como ponte de permissão.
-- CapsLock é lido via `/sys/class/leds/input*::capslock/brightness`.
+- Shift segurado é lido pelo próprio serve (teclados abertos em modo leitura);
+  CapsLock via `/sys/class/leds/input*::capslock/brightness`.
 - Logs do daemon: `$XDG_RUNTIME_DIR/touchpad-tablet/daemon.log`.
