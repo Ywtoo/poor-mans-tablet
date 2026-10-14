@@ -102,6 +102,34 @@ def write_calib(state):
         pass
 
 
+def refresh_display_env():
+    """Re-lê DISPLAY/XAUTHORITY/WAYLAND_DISPLAY do gestor systemd-user; o
+    serviço pode ter nascido antes de o KDE exportar essas variáveis."""
+    try:
+        out = subprocess.run(["systemctl", "--user", "show-environment"],
+                             capture_output=True, text=True, timeout=3).stdout
+        for line in out.splitlines():
+            k, sep, v = line.partition("=")
+            if sep and k in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY") and v:
+                if k == "XAUTHORITY" and not os.path.exists(v):
+                    continue
+                os.environ[k] = v
+    except Exception:
+        pass
+    if not os.environ.get("DISPLAY"):
+        cands = sorted(glob.glob("/tmp/.X11-unix/X*"))
+        if cands:
+            os.environ["DISPLAY"] = ":" + os.path.basename(cands[-1])[1:]
+    xa = os.environ.get("XAUTHORITY")
+    if xa and not os.path.exists(xa):
+        cands = sorted(glob.glob(f"/run/user/{os.getuid()}/xauth_*"),
+                       key=os.path.getmtime, reverse=True)
+        if cands:
+            os.environ["XAUTHORITY"] = cands[0]
+        else:
+            del os.environ["XAUTHORITY"]
+
+
 def notify(msg, title="Mesa digitalizadora", timeout=2000):
     from shutil import which
     if not which("notify-send"):
@@ -328,6 +356,7 @@ def serve():
         if not OVERLAY.exists() or overlay["proc"] is not None:
             return
         try:
+            refresh_display_env()
             overlay["proc"] = subprocess.Popen(
                 [sys.executable, str(OVERLAY)],
                 stdout=open(RUN_DIR / "overlay.log", "ab"),

@@ -14,15 +14,24 @@ import glob
 import json
 import math
 import os
+import time
 from pathlib import Path
 
 RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "touchpad-tablet"
 CALIB_FILE = RUN_DIR / "calib.json"
 
-if not os.environ.get("XAUTHORITY"):
-    cands = sorted(glob.glob("/run/user/1000/xauth_*"), key=os.path.getmtime, reverse=True)
+xa = os.environ.get("XAUTHORITY")
+if not xa or not os.path.exists(xa):
+    cands = sorted(glob.glob(f"/run/user/{os.getuid()}/xauth_*"),
+                   key=os.path.getmtime, reverse=True)
     if cands:
         os.environ["XAUTHORITY"] = cands[0]
+    elif xa:
+        del os.environ["XAUTHORITY"]
+if not os.environ.get("DISPLAY"):
+    cands = sorted(glob.glob("/tmp/.X11-unix/X*"))
+    if cands:
+        os.environ["DISPLAY"] = ":" + os.path.basename(cands[-1])[1:]
 # GDK lê o backend no dlopen da lib — tem que ser antes de importar gi
 os.environ["GDK_BACKEND"] = "x11"
 
@@ -266,6 +275,10 @@ def on_realize(_w):
 
 
 screen = Gdk.Screen.get_default()
+if screen is None:
+    raise SystemExit(
+        "overlay: sem conexão X (DISPLAY=%r XAUTHORITY=%r)"
+        % (os.environ.get("DISPLAY"), os.environ.get("XAUTHORITY")))
 visual = screen.get_rgba_visual()
 win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
 if visual is not None:
