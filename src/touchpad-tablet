@@ -6,7 +6,9 @@ Fluxo:
   ARRASTAR um retângulo na TELA com o mouse/touchpad normal (o pad só é
   grabado depois da seleção). A área escolhida na tela passa a ser o domínio
   do touchpad: o pad inteiro mapeia esse retângulo com posição absoluta.
-  Desliga com o mesmo atalho ou 3 dedos no pad (emergência).
+  No modo mesa: 1 dedo mira/move, segurar o BOTÃO do pad desenha,
+  2 dedos = pinça redimensiona / arrasta move a área (proporção do pad
+  preservada), 3 dedos desliga (emergência). Desliga com o mesmo atalho.
 
   run | serve | toggle | status | calibrate (força nova seleção de área)
 
@@ -14,6 +16,7 @@ Config: ~/.config/touchpad-tablet.json  ("screen": frações 0..1 da tela)
 """
 import grp
 import json
+import math
 import os
 import select
 import signal
@@ -178,6 +181,36 @@ def serve():
 
     ax = dev.absinfo(ecodes.ABS_MT_POSITION_X)
     ay = dev.absinfo(ecodes.ABS_MT_POSITION_Y)
+    pad_ar = (ax.max - ax.min) / float(ay.max - ay.min)
+    try:
+        import Xlib.display
+        _d = Xlib.display.Display()
+        _s = _d.screen()
+        SW, SH = _s.width_in_pixels, _s.height_in_pixels
+    except Exception:
+        SW, SH = 1920, 1080
+
+    def fix_ar(s):
+        """retângulo (frações) com a proporção física do pad, centrado e dentro da tela"""
+        ccx = (s["x0"] + s["x1"]) / 2
+        ccy = (s["y0"] + s["y1"]) / 2
+        w_px = max(1.0, (s["x1"] - s["x0"]) * SW)
+        h_px = max(1.0, (s["y1"] - s["y0"]) * SH)
+        if w_px / h_px > pad_ar:
+            w_px = h_px * pad_ar
+        else:
+            h_px = w_px / pad_ar
+        w_px = min(w_px, float(SW))
+        h_px = min(h_px, float(SH))
+        if w_px / h_px > pad_ar:
+            w_px = h_px * pad_ar
+        else:
+            h_px = w_px / pad_ar
+        w, h = w_px / SW, h_px / SH
+        ccx = min(max(ccx, w / 2), 1 - w / 2)
+        ccy = min(max(ccy, h / 2), 1 - h / 2)
+        return {"x0": round(ccx - w / 2, 4), "y0": round(ccy - h / 2, 4),
+                "x1": round(ccx + w / 2, 4), "y1": round(ccy + h / 2, 4)}
 
     caps = {
         ecodes.EV_KEY: [ecodes.BTN_TOOL_PEN, ecodes.BTN_STYLUS, ecodes.BTN_TOUCH],
@@ -200,7 +233,6 @@ def serve():
     signal.signal(signal.SIGINT, on_term)
 
     slots, live = {}, set()
-    active = pending = lift = None
     cur = 0
     phase = "select" if not cfg.get("calibrated") else "tablet"
     SCR = dict(cfg["screen"])
@@ -286,8 +318,7 @@ def serve():
                 x0, y0 = min(done["x0"], done["x1"]), min(done["y0"], done["y1"])
                 x1, y1 = max(done["x0"], done["x1"]), max(done["y0"], done["y1"])
                 if x1 - x0 >= 0.02 and y1 - y0 >= 0.02:
-                    SCR = {"x0": round(x0, 4), "y0": round(y0, 4),
-                           "x1": round(x1, 4), "y1": round(y1, 4)}
+                    SCR = fix_ar({"x0": x0, "y0": y0, "x1": x1, "y1": y1})
                     cfg["screen"] = SCR
                     cfg["calibrated"] = True
                     save_cfg(cfg)
@@ -301,33 +332,77 @@ def serve():
 
     # ---------------- fase 2: tablet (grab exclusivo do pad)
     dev.grab()
+    SCR = fix_ar(SCR)
     push_state()
 
-    def pen_down(x, y):
+    btn_down = False
+    gprev = None
+    pen = {"present": False, "touch": False}
+    stylus = False
+
+    def pen_frame(x, y, touch):
         px, py, _ = map_pos(x, y)
-        emit(ecodes.BTN_TOOL_PEN, 1)
-        emit(ecodes.ABS_DISTANCE, 0)
-        emit(ecodes.BTN_TOUCH, 1)
+        if not pen["present"]:
+            emit(ecodes.BTN_TOOL_PEN, 1)
+            emit(ecodes.ABS_DISTANCE, 0)
+            pen["present"] = True
+        if touch != pen["touch"]:
+            emit(ecodes.BTN_TOUCH, 1 if touch else 0)
+            pen["touch"] = touch
         emit(ecodes.ABS_X, px)
         emit(ecodes.ABS_Y, py)
-        emit(ecodes.ABS_PRESSURE, 1024)
+        emit(ecodes.ABS_PRESSURE, 1024 if touch else 0)
         syn()
 
-    def pen_move(x, y):
-        px, py, _ = map_pos(x, y)
-        emit(ecodes.ABS_X, px)
-        emit(ecodes.ABS_Y, py)
-        emit(ecodes.ABS_PRESSURE, 1024)
-        syn()
-
-    def pen_up():
-        emit(ecodes.BTN_TOUCH, 0)
-        emit(ecodes.ABS_PRESSURE, 0)
+    def pen_hide():
+        if not pen["present"]:
+            return
+        if pen["touch"]:
+            emit(ecodes.BTN_TOUCH, 0)
+            emit(ecodes.ABS_PRESSURE, 0)
+            pen["touch"] = False
         emit(ecodes.ABS_DISTANCE, 1)
         emit(ecodes.BTN_TOOL_PEN, 0)
+        pen["present"] = False
         syn()
 
+    def gesture_apply(p0, p1):
+        """2 dedos: pinça escala a área, centroide move a área (proporção do pad fixa)."""
+        nonlocal SCR, gprev
+        dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) or 1.0
+        cx = (p0[0] + p1[0]) / 2.0
+        cy = (p0[1] + p1[1]) / 2.0
+        if gprev:
+            gd, gcx, gcy = gprev
+            f = max(0.5, min(2.0, dist / gd)) if gd > 0 else 1.0
+            s = {
+                "x0": (SCR["x0"] + SCR["x1"]) / 2 - (SCR["x1"] - SCR["x0"]) / 2 * f,
+                "y0": (SCR["y0"] + SCR["y1"]) / 2 - (SCR["y1"] - SCR["y0"]) / 2 * f,
+                "x1": (SCR["x0"] + SCR["x1"]) / 2 + (SCR["x1"] - SCR["x0"]) / 2 * f,
+                "y1": (SCR["y0"] + SCR["y1"]) / 2 + (SCR["y1"] - SCR["y0"]) / 2 * f,
+            }
+            s["x0"] += (cx - gcx) / max(1, ax.max - ax.min)
+            s["x1"] += (cx - gcx) / max(1, ax.max - ax.min)
+            s["y0"] += (cy - gcy) / max(1, ay.max - ay.min)
+            s["y1"] += (cy - gcy) / max(1, ay.max - ay.min)
+            if (s["x1"] - s["x0"]) < 0.05 or (s["y1"] - s["y0"]) < 0.05:
+                pass
+            else:
+                new = fix_ar(s)
+                if new != SCR:
+                    SCR = new
+                    push_state()
+        gprev = (dist, cx, cy)
+
+    def gesture_commit():
+        c = load_cfg()
+        c["screen"] = SCR
+        c["calibrated"] = True
+        save_cfg(c)
+        print(f"área ajustada: {SCR}", flush=True)
+
     print(f"tablet ON pid={os.getpid()} pad={dev.path} screen={SCR}", flush=True)
+    print("1 dedo: mover · botão do pad pressionado: desenhar · 2 dedos: pinça/move a área · 3 dedos: sair", flush=True)
     last_live = [0.0]
     grabbed = True
     try:
@@ -353,36 +428,36 @@ def serve():
                     elif ev.code == ecodes.ABS_MT_TRACKING_ID:
                         if ev.value >= 0:
                             live.add(cur)
-                            if active is None and pending is None:
-                                pending = cur
-                            if len(live) >= 3:
-                                stop["flag"] = True
                         else:
                             live.discard(cur)
-                            if active == cur:
-                                lift = cur
-                            if pending == cur:
-                                pending = None
+                            slots.pop(cur, None)
                     elif ev.code == ecodes.ABS_MT_POSITION_X:
                         slots.setdefault(cur, [ax.min, ay.min])[0] = ev.value
                     elif ev.code == ecodes.ABS_MT_POSITION_Y:
                         slots.setdefault(cur, [ax.min, ay.min])[1] = ev.value
+                elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_LEFT:
+                    btn_down = bool(ev.value)
+                elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_RIGHT:
+                    if bool(ev.value) != stylus:
+                        stylus = bool(ev.value)
+                        emit(ecodes.BTN_STYLUS, 1 if stylus else 0)
+                        syn()
                 elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
-                    if pending is not None and active is None and pending in slots:
-                        active = pending
-                        pen_down(*slots[pending])
-                        pending = None
-                    if active is not None and active in slots and active != lift:
-                        pen_move(*slots[active])
-                    if lift is not None:
-                        if lift == active:
-                            pen_up()
-                        active = None
-                        nxt = next((s for s in live if s in slots), None)
-                        if nxt is not None:
-                            active = nxt
-                            pen_down(*slots[nxt])
-                        lift = None
+                    if len(live) >= 3:
+                        stop["flag"] = True
+                        continue
+                    pts = [slots[s] for s in sorted(live) if s in slots]
+                    if len(pts) >= 2:
+                        pen_hide()
+                        gesture_apply(pts[0], pts[1])
+                        continue
+                    if gprev is not None:
+                        gesture_commit()
+                        gprev = None
+                    if len(pts) == 1:
+                        pen_frame(pts[0][0], pts[0][1], btn_down)
+                    else:
+                        pen_hide()
             if touched and live and time.monotonic() - last_live[0] > 0.05:
                 last_live[0] = time.monotonic()
                 x, y = slots.get(cur, (ax.min, ay.min))
@@ -390,8 +465,9 @@ def serve():
                 push_state({"live": [round(frac[0], 4), round(frac[1], 4)]})
     finally:
         try:
-            if active is not None:
-                pen_up()
+            if gprev is not None:
+                gesture_commit()
+            pen_hide()
         finally:
             try:
                 if grabbed:
