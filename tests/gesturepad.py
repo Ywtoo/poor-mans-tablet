@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pad falso com cenário completo: mira (1 dedo sem botão), desenha (1 dedo +
-BTN_LEFT), pinça amplia a área (2 dedos), pan move a área. Uso:
-python3 gesturepad.py [segundos]; cenário começa 8s após o início."""
+BTN_LEFT), double-tap+segurar desenha, pinça amplia a área (2 dedos), pan move
+a área e por último a linha horizontal na base (2 dedos) que DESLIGA a mesa.
+Uso: python3 gesturepad.py [segundos]; cenário começa 8s após o início."""
 import math
 import sys
 import time
@@ -75,6 +76,28 @@ while time.time() - t0 < secs:
     for i in range(1, 15):
         frame(0, x=1200 - 60 * i, y=800 - 40 * i)
         frame(1, x=1400 - 60 * i, y=900 - 40 * i)
+        time.sleep(0.05)
+    frame(0, tid=-1)
+    frame(1, tid=-1)
+    time.sleep(0.4)
+    # 5) double-tap: 2 toques rápidos e segurar o 2º -> desenha até levantar
+    frame(0, tid=30, x=300, y=400)
+    time.sleep(0.08)
+    frame(0, tid=-1)
+    time.sleep(0.10)
+    frame(0, tid=31, x=310, y=405)
+    for i in range(1, 11):
+        frame(0, x=310 + i * 80, y=405 + i * 40)
+        time.sleep(0.05)
+    frame(0, tid=-1)
+    time.sleep(0.4)
+    # 6) swipe na faixa de baixo: 2 dedos (y>0.72*range) em linha horizontal
+    #    percorrendo >55% da largura em <1.2s -> a mesa deve DESLIGAR
+    frame(0, tid=40, x=500, y=1700)
+    frame(1, tid=41, x=900, y=1800)
+    for i in range(1, 14):
+        frame(0, x=500 + 150 * i, y=1700 + 10 * i)
+        frame(1, x=900 + 150 * i, y=1800 + 10 * i)
         time.sleep(0.05)
     frame(0, tid=-1)
     frame(1, tid=-1)
