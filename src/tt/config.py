@@ -55,13 +55,6 @@ def save_cfg(cfg):
     tmp.replace(CFG_PATH)
 
 
-def read_calib():
-    try:
-        return json.loads(CALIB_FILE.read_text())
-    except (OSError, json.JSONDecodeError):
-        return None
-
-
 def write_calib(state):
     try:
         RUN_DIR.mkdir(parents=True, exist_ok=True)

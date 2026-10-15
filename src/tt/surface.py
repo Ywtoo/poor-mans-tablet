@@ -1,5 +1,5 @@
 """What draws on the screen: the virtual tablet (pen / eraser tip / cursor
-"mouse" mode) plus auxiliary synthetic devices (wheel for scrolling/zoom,
+"mouse" mode) plus auxiliary synthetic devices (wheel for scrolling,
 keyboard pulse for Ctrl+Z)."""
 from evdev import AbsInfo, UInput, ecodes
 
@@ -112,7 +112,7 @@ class Tablet:
 
 
 class Synth:
-    """Synthetic wheel (scroll/zoom) + keyboard pulse (Ctrl+Z)."""
+    """Synthetic wheel (scroll) + keyboard pulse (Ctrl+Z)."""
 
     def __init__(self):
         scroll_caps = {ecodes.EV_REL: [
@@ -150,19 +150,6 @@ class Synth:
                 self.wacc["x"] += 1800
         if nh or nx:
             self.ui_sc.syn()
-
-    def zoom(self, steps):
-        if not steps:
-            return
-        self.ui_kb.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 1)
-        self.ui_kb.syn()
-        for _ in range(abs(steps)):
-            s = 1 if steps > 0 else -1
-            self.ui_sc.write(ecodes.EV_REL, ecodes.REL_WHEEL_HI_RES, 1800 * s)
-            self.ui_sc.write(ecodes.EV_REL, ecodes.REL_WHEEL, s)
-            self.ui_sc.syn()
-        self.ui_kb.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 0)
-        self.ui_kb.syn()
 
     def undo(self):
         print("3 fingers: quick tap -> Ctrl+Z", flush=True)

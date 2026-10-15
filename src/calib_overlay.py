@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
 """Sobreposição da mesa digitalizadora (GTK3/X11 via XWayland).
 
-Modos (estado lido de $XDG_RUNTIME_DIR/touchpad-tablet/calib.json):
-  select — fundo translúcido; arraste um retângulo na TELA com o mouse/touchpad
-           normal para definir a área que o touchpad vai cobrir. Ao soltar, o
-           retângulo (frações da tela) é escrito em "done".
-  tablet — borda ciano + minimapa da tela com a área e o dedo. Input-shaping
-           vazio: cliques atravessam a janela.
+Desenha só a área ativa (estado lido de $XDG_RUNTIME_DIR/touchpad-tablet/calib.json):
+fora da área um véu levemente escuro, o meio 100% transparente e as bordas em
+ciano. Input-shaping vazio: cliques atravessam a janela.
 
 Sai quando o daemon apaga o arquivo de estado.
 """
 import glob
 import json
-import math
 import os
-import time
 from pathlib import Path
 
 RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "touchpad-tablet"
@@ -41,6 +36,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkX11", "3.0")
 from gi.repository import Gdk, GdkX11, GLib, Gtk  # noqa: E402
+import cairo  # noqa: E402
 import Xlib.display  # noqa: E402
 from Xlib.ext import shape  # noqa: E402
 
@@ -48,29 +44,12 @@ Gdk.set_allowed_backends("x11")
 
 state = {"data": None, "missing": 0}
 geo = {"W": 1366.0, "H": 768.0}
-drag = {"active": False, "x0": 0.0, "y0": 0.0, "x1": 0.0, "y1": 0.0,
-        "interactive": True}
-x11 = {"d": None, "win": None, "empty": None, "solid": None}
-
-
-def is_interactive():
-    d = state["data"] or {}
-    return d.get("mode") == "select" and not d.get("done")
-
-
-def write_done(rect):
-    try:
-        d = json.loads(CALIB_FILE.read_text())
-    except (OSError, json.JSONDecodeError):
-        d = {}
-    d["done"] = rect
-    tmp = CALIB_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d))
-    tmp.replace(CALIB_FILE)
+x11 = {"d": None, "inited": False}
 
 
 def init_x11():
-    if x11["d"] is not None:
+    """Input shape vazio uma vez: a janela nunca rouba cliques."""
+    if x11["inited"]:
         return True
     gw = win.get_window()
     if gw is None or not isinstance(gw, GdkX11.X11Window):
@@ -78,24 +57,15 @@ def init_x11():
     try:
         d = Xlib.display.Display()
         xw = d.create_resource_object("window", GdkX11.X11Window.get_xid(gw))
-        W, H = int(geo["W"]), int(geo["H"])
         empty = xw.create_pixmap(1, 1, 1)
-        solid = xw.create_pixmap(max(W, 2), max(H, 2), 1)
-        gc = solid.create_gc(foreground=1, background=0)
-        solid.fill_rectangle(gc, 0, 0, max(W, 2), max(H, 2))
-        x11.update(d=d, win=xw, empty=empty, solid=solid)
+        xw.shape_mask(shape.SO.Set, shape.SK.Input, 0, 0, empty)
+        d.sync()
+        x11["d"] = d
+        x11["inited"] = True
         return True
     except Exception as e:
         print("x11 shape indisponível:", e, flush=True)
         return False
-
-
-def apply_input_shape():
-    if not init_x11():
-        return
-    mask = x11["solid"] if drag["interactive"] else x11["empty"]
-    x11["win"].shape_mask(shape.SO.Set, shape.SK.Input, 0, 0, mask)
-    x11["d"].sync()
 
 
 _ticks = [0]
@@ -110,149 +80,38 @@ def poll():
         if state["missing"] >= 15:
             Gtk.main_quit()
             return False
-    new_inter = is_interactive()
-    if new_inter != drag["interactive"]:
-        drag["interactive"] = new_inter
-        apply_input_shape()
     _ticks[0] += 1
     if _ticks[0] % 50 == 0 and init_x11():  # ~2s: garante que continua no topo
-        x11["win"].raise_window()
-        x11["d"].flush()
+        gw = win.get_window()
+        if gw is not None and isinstance(gw, GdkX11.X11Window):
+            d = x11["d"] or Xlib.display.Display()
+            d.create_resource_object("window",
+                                     GdkX11.X11Window.get_xid(gw)).raise_window()
+            d.flush()
     win.queue_draw()
     return True
-
-
-def rounded_rect(cr, x, y, w, h, r):
-    cr.new_sub_path()
-    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
-    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
-    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
-    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
-    cr.close_path()
-
-
-def draw_text(cr, x, y, text, size, rgba, align="left"):
-    cr.select_font_face("sans-serif", 0, 0)
-    cr.set_font_size(size)
-    ext = cr.text_extents(text)
-    ox = x - (ext.width / 2 if align == "center" else 0)
-    oy = y - (ext.height / 2 if align == "center" else 0)
-    cr.set_source_rgba(*rgba)
-    cr.move_to(ox, oy)
-    cr.show_text(text)
-
-
-def norm_rect():
-    W, H = geo["W"], geo["H"]
-    x0, x1 = sorted((drag["x0"], drag["x1"]))
-    y0, y1 = sorted((drag["y0"], drag["y1"]))
-    return {"x0": x0 / W, "y0": y0 / H, "x1": x1 / W, "y1": y1 / H}
 
 
 def on_draw(_w, cr):
     d = state["data"] or {}
     W, H = geo["W"], geo["H"]
-    mode = d.get("mode", "select")
-    live = d.get("live")
+    s = d.get("screen") or {"x0": 0, "y0": 0, "x1": 1, "y1": 1}
+    ax0, ay0, ax1, ay1 = s["x0"] * W, s["y0"] * H, s["x1"] * W, s["y1"] * H
 
-    # fundo transparente
     cr.set_source_rgba(0, 0, 0, 0)
     cr.paint()
 
-    if mode == "tablet":
-        s = d.get("screen") or {"x0": 0, "y0": 0, "x1": 1, "y1": 1}
-        # contorno discreto da área mapeada (guia, não chama atenção)
-        ax0, ay0, ax1, ay1 = s["x0"] * W, s["y0"] * H, s["x1"] * W, s["y1"] * H
-        cr.set_source_rgba(0, 0.9, 0.9, 0.025)
-        cr.rectangle(ax0, ay0, ax1 - ax0, ay1 - ay0)
-        cr.fill()
-        cr.set_line_width(2)
-        cr.set_source_rgba(0, 0.9, 0.9, 0.45)
-        cr.rectangle(ax0 + 1, ay0 + 1, ax1 - ax0 - 2, ay1 - ay0 - 2)
-        cr.stroke()
-        draw_text(cr, W / 2, 22, "mesa ativa · 1 dedo move o ponteiro · desenha: botão esq., 2 toques ou SHIFT SEGURADO · borracha: 1 parado + outro 2 toques (modo) ou botão dir. · 2 dedos: rola · 3 dedos: pinça/move a área · 3 toques rápidos: desfaz · 2 na lateral + 3o vertical: sai",
-                  12, (0, 0.9, 0.9, 0.4), align="center")
-        s_w = min(280.0, W * 0.22)
-        s_h = s_w * (H / W if W else 0.6)
-        px, py = W - s_w - 24, H - s_h - 24
-        cr.set_source_rgba(0.05, 0.05, 0.08, 0.35)
-        rounded_rect(cr, px, py, s_w, s_h, 12)
-        cr.fill()
-        cr.set_line_width(1.5)
-        cr.set_source_rgba(1, 1, 1, 0.35)
-        rounded_rect(cr, px, py, s_w, s_h, 12)
-        cr.stroke()
-        cr.set_source_rgba(0, 0.9, 0.9, 0.18)
-        cr.rectangle(px + s["x0"] * s_w, py + s["y0"] * s_h,
-                     (s["x1"] - s["x0"]) * s_w, (s["y1"] - s["y0"]) * s_h)
-        cr.fill()
-        cr.set_line_width(2)
-        cr.set_source_rgba(1, 0.8, 0, 0.9)
-        cr.rectangle(px + s["x0"] * s_w, py + s["y0"] * s_h,
-                     (s["x1"] - s["x0"]) * s_w, (s["y1"] - s["y0"]) * s_h)
-        cr.stroke()
-        if live:
-            cr.set_source_rgba(1, 1, 1, 0.95)
-            cr.arc(px + live[0] * s_w, py + live[1] * s_h, 6, 0, 2 * math.pi)
-            cr.fill()
-        return
+    cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+    cr.rectangle(0, 0, W, H)
+    cr.rectangle(ax0, ay0, ax1 - ax0, ay1 - ay0)
+    cr.set_source_rgba(0, 0, 0, 0.30)
+    cr.fill()
+    cr.set_fill_rule(cairo.FILL_RULE_WINDING)
 
-    # ---- modo select
-    cr.set_source_rgba(0.03, 0.03, 0.06, 0.45)
-    cr.paint()
-    done = d.get("done")
-    if done:
-        draw_text(cr, W / 2, H * 0.1, "ÁREA DEFINIDA — iniciando…", 22, (0, 1, 0.4, 0.95), align="center")
-        x0, y0, x1, y1 = (done["x0"] * W, done["y0"] * H, done["x1"] * W, done["y1"] * H)
-    elif drag["active"]:
-        draw_text(cr, W / 2, H * 0.1, "solte para confirmar a área", 22, (1, 1, 1, 0.95), align="center")
-        r = norm_rect()
-        x0, y0, x1, y1 = r["x0"] * W, r["y0"] * H, r["x1"] * W, r["y1"] * H
-    else:
-        draw_text(cr, W / 2, H * 0.1,
-                  "SELECIONE A ÁREA — arraste um retângulo na tela com o mouse ou o touchpad",
-                  22, (1, 1, 1, 0.95), align="center")
-        draw_text(cr, W / 2, H * 0.1 + 34,
-                  "essa área da tela passará a ser controlada pelo touchpad inteiro (posição absoluta)",
-                  15, (1, 1, 1, 0.7), align="center")
-        x0 = y0 = x1 = y1 = -1
-    if x1 > x0 and y1 > y0:
-        cr.set_source_rgba(0, 0.9, 0.9, 0.15)
-        cr.rectangle(x0, y0, x1 - x0, y1 - y0)
-        cr.fill()
-        cr.set_line_width(3)
-        cr.set_source_rgba(0, 1, 1, 0.95)
-        cr.rectangle(x0, y0, x1 - x0, y1 - y0)
-        cr.stroke()
-
-
-def on_button(_w, ev):
-    if not drag["interactive"]:
-        return False
-    if ev.button == 1:
-        drag.update(active=True, x0=ev.x, y0=ev.y, x1=ev.x, y1=ev.y)
-        win.queue_draw()
-    return True
-
-
-def on_motion(_w, ev):
-    if not drag["interactive"] or not drag["active"]:
-        return False
-    drag["x1"], drag["y1"] = ev.x, ev.y
-    win.queue_draw()
-    return True
-
-
-def on_release(_w, ev):
-    if not drag["interactive"] or not drag["active"]:
-        return False
-    drag["active"] = False
-    drag["x1"], drag["y1"] = ev.x, ev.y
-    r = norm_rect()
-    if abs(r["x1"] - r["x0"]) >= 0.02 and abs(r["y1"] - r["y0"]) >= 0.02:
-        write_done({k: round(max(0.0, min(1.0, v)), 4) for k, v in r.items()})
-    win.queue_draw()
-    return True
+    cr.set_line_width(2)
+    cr.set_source_rgba(0, 0.9, 0.9, 0.55)
+    cr.rectangle(ax0 + 1, ay0 + 1, ax1 - ax0 - 2, ay1 - ay0 - 2)
+    cr.stroke()
 
 
 def on_realize(_w):
@@ -263,15 +122,7 @@ def on_realize(_w):
     win.fullscreen()
     win.move(0, 0)
     win.resize(g.width, g.height)
-    gw = win.get_window()
-    gw.set_events(
-        gw.get_events()
-        | Gdk.EventMask.BUTTON_PRESS_MASK
-        | Gdk.EventMask.BUTTON_RELEASE_MASK
-        | Gdk.EventMask.POINTER_MOTION_MASK
-        | Gdk.EventMask.BUTTON_MOTION_MASK
-    )
-    apply_input_shape()
+    init_x11()
 
 
 screen = Gdk.Screen.get_default()
@@ -290,11 +141,12 @@ win.set_skip_pager_hint(True)
 win.set_keep_above(True)
 win.set_type_hint(Gdk.WindowTypeHint.DOCK)
 win.set_resizable(False)
-win.set_default_size(screen.get_width(), screen.get_height())
+# tamanho ANTES do mapa: no XWayland o resize dentro de realize não pega
+_mon = Gdk.Display.get_default().get_monitor(0)
+if _mon is not None:
+    _g = _mon.get_geometry()
+    win.set_default_size(_g.width, _g.height)
 win.connect("draw", on_draw)
-win.connect("button-press-event", on_button)
-win.connect("motion-notify-event", on_motion)
-win.connect("button-release-event", on_release)
 win.connect("realize", on_realize)
 win.connect("destroy", lambda *_: Gtk.main_quit())
 

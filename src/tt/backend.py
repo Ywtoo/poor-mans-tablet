@@ -4,12 +4,8 @@ only — without a compositor that supports overlays we just skip it)."""
 import os
 import subprocess
 import sys
-from pathlib import Path
 
-from .config import (DEBUG, LOG_FILE, OVERLAY, RUN_DIR, notify,
-                     refresh_display_env)
-
-PACKAGE_PARENT = Path(__file__).resolve().parent.parent
+from .config import OVERLAY, RUN_DIR, refresh_display_env
 
 
 def find_pad(hint):
