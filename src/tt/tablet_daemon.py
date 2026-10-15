@@ -46,9 +46,10 @@ ON_TEXT = ("ON — 1 finger moves the pointer. Draw: left pad button, two quick 
           "taps (keep finger down) or SHIFT held (CapsLock works too). Eraser "
           "MODE: one finger stays still + the other taps twice quickly; "
           "momentary: hold right pad button. 2 fingers: scroll the page · "
-          "3 fingers: pinch/move the mapped area · quick 3-finger tap: undo "
-          "(Ctrl+Z) · 2 fingers on one side + 3rd sweeping vertically: turn "
-          "off · 4 fingers: emergency exit.")
+          "3 fingers: one parked in a pad corner (anchor) + the other two "
+          "move apart/together to resize and slide the mapped area · quick "
+          "3-finger tap: undo (Ctrl+Z) · 2 fingers on one side + 3rd sweeping "
+          "vertically: turn off · 4 fingers: emergency exit.")
 
 
 def toggle():
@@ -72,7 +73,8 @@ def recalibrate():
     cfg["screen"] = {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}
     cfg["calibrated"] = False
     save_cfg(cfg)
-    notify("Area restarts at max size; adjust with the 3-finger pinch.")
+    notify("Area restarts at max size; adjust with the 3-finger "
+           "corner-anchor gesture.")
 
 
 def reselect():
@@ -86,7 +88,7 @@ def reselect():
     cfg["calibrated"] = False
     save_cfg(cfg)
     if spawn_serve():
-        notify("AREA RESET — resize/move with the 3-finger pinch.")
+        notify("AREA RESET — resize/move with 3 fingers: one in a pad corner, two moving.")
 
 
 # ---------------------------------------------------------------- serve loop
@@ -123,7 +125,7 @@ def serve():
     resize_move = ResizeMoveArea(screen_area,
                                  device_detection.fit_to_pad_aspect,
                                  pad_aspect, screen_width, screen_height,
-                                 commit_area, pad_x_range, pad_y_range)
+                                 commit_area, x_axis, y_axis)
     undo = Undo(synthetic_input.undo, pad_x_range)
     overlay = device_detection.AreaOverlay(wayland)
 
@@ -200,9 +202,9 @@ def serve():
           f"wayland={wayland}", flush=True)
     print("1 finger: pointer · draw: left button / double-tap / Shift / CapsLock · "
           "eraser mode: still finger + 2 quick taps (right button = momentary) · "
-          "2 fingers: scroll page · 3 fingers: pinch/move area · "
-          "3-finger tap: Ctrl+Z · 2 side + 3rd vertical sweep: off · "
-          "4 fingers: exit", flush=True)
+          "2 fingers: scroll page · 3 fingers: corner anchor + two movers = "
+          "resize/move area · 3-finger tap: Ctrl+Z · "
+          "2 side + 3rd vertical sweep: off · 4 fingers: exit", flush=True)
 
     last_overlay_push = [0.0]
     last_keyboard_scan = [0.0]
@@ -269,10 +271,10 @@ def serve():
                               or undo.is_pending()):
                             resize_move.hold()
                         else:
-                            resize_move.frame(pts, now)
+                            resize_move.frame(ids, pts, now)
                         continue
                     undo.on_finger_count(n, now)
-                    resize_move.frame(pts, now)
+                    resize_move.frame(ids, pts, now)
                     in_erase_episode = drawing.frame(
                         ids, pts, now, pad_x_range, bool(shift_held_keys))
                     if n == 2 and not in_erase_episode:

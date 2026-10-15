@@ -11,7 +11,7 @@ Thin entrypoint: everything lives in the `tt` package (src/tt/):
   tt.tablet_daemon     power on/off, service, CLI, main gesture dispatch loop
   tt.gesture_draw          tap/stroke/buttons/eraser mode (1-2 fingers)
   tt.gesture_scroll        2-finger page scroll
-  tt.gesture_resize_move_area  3-finger pinch/pan of the mapped area
+  tt.gesture_resize_move_area  3-finger corner-anchor resize/move of the mapped area
   tt.gesture_undo          quick 3-finger tap = Ctrl+Z
   tt.gesture_power_toggle  side band + vertical sweep = on/off
 Legacy monolith backup: touchpad-tablet.old-backup

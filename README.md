@@ -10,8 +10,9 @@ como uma caneta — dá pra desenhar no Krita/GIMP com o dedo.
   também há D-Bus `dev.gabriel.touchpadtablet` → `Toggle`).
 - `Ctrl+Alt+Shift+R` reseta a área (volta ao tamanho máximo).
 - Não existe mais "arrastar retângulo" pra escolher área: a área vem do
-  config (`~/.config/touchpad-tablet.json`) e se ajusta **só pela pinça de
-  3 dedos** (tamanho e posição, proporção física do pad travada).
+  config (`~/.config/touchpad-tablet.json`) e se ajusta **só pelo gesto de
+  3 dedos com âncora no canto** (tamanho e posição, proporção física do pad
+  travada).
 - A área azul na tela (overlay) só aparece no **Wayland**; em X11 ela é
   ignorada (não dá pra desenhar por cima do compositor).
 
@@ -26,8 +27,8 @@ No modo mesa:
 | **1 dedo parado + o outro dando 2 toques rápidos** | **alterna o MODO BORRACHA** (escrever ↔ apagar, persistente; notificação avisa). No modo borracha, tudo que você desenha apaga |
 | Segurar o **botão direito do pad** + dedo | borracha **momentânea** (ponta de borracha BTN_TOOL_RUBBER — o Krita apaga direto; Photoshop não roda nativo no Linux, e a maioria dos apps de outro tipo ignora) |
 | **2 dedos arrastando juntos** | **rola a página** (igual ao toque de 2 dedos do sistema: dedo descendo = página pra baixo; vertical e horizontal) |
-| 3 dedos: **pinça** | redimensiona a área mapeada |
-| 3 dedos: **arrastar juntos** | move a área mapeada |
+| 3 dedos: **1 parado num dos 4 cantos do pad + os outros 2 afastando/juntando** | redimensiona a área mapeada (o dedo do canto só indica que o gesto está ativo; quem manda são os 2 que se movem) |
+| 3 dedos: **âncora no canto + os outros 2 deslizando juntos** | move a área mapeada |
 | **Toque rápido com 3 dedos** | **desfazer** (envia Ctrl+Z pro app focado) |
 | **2 dedos na mesma lateral (esq ou dir) + 3º descendo/subendo** | liga/desliga a mesa (funciona até com ela desligada; os 2 da lateral podem tremer) |
 | 4 dedos | desliga (saída de emergência) |
@@ -39,7 +40,10 @@ O protocolo MT do kernel (protocolo B) reporta cada dedo num "slot" separado
 rolagem/tap/etc. — o conjunto de gestos dele é fixo no código, não dá pra
 adicionar gestos personalizados por fora; por isso o daemon lê os eventos
 **crus** e calcula tudo diretamente: rolagem = movimento do centroide de 2
-dedos, pinça/pan da área = distância média e centroide de 3 dedos,
+dedos; redimensionar/mover a área = com 3 dedos, um deles parado dentro da
+zona de um dos 4 cantos do pad funciona como âncora (só habilita o gesto) e
+os **2 dedos que se movem** ditam tudo: a distância entre eles escala a área
+e o ponto médio deles desloca a área,
 liga/desliga = checagem a cada frame, sem máquina de estados: com 3 dedos em
 contato, se 2 estão na banda lateral (35% junto da esquerda OU da direita —
 podem tremer) e o terceiro varreu ≥35% da altura a contar de onde encostou
@@ -65,7 +69,7 @@ O código é modular (pacote `tt`), cada parte independente:
 - `tt/synthetic_input.py` — sintetizadores de roda (rolagem) e teclado (Ctrl+Z)
 - `tt/gesture_draw.py` — toque/traço/botões/modo borracha (1–2 dedos)
 - `tt/gesture_scroll.py` — rolagem de 2 dedos
-- `tt/gesture_resize_move_area.py` — pinça/pan da área mapeada com 3 dedos
+- `tt/gesture_resize_move_area.py` — redimensiona/move a área: 1 dedo âncora num canto do pad + 2 dedos que se movem mandam
 - `tt/gesture_undo.py` — toque rápido de 3 dedos = Ctrl+Z
 - `tt/gesture_power_toggle.py` — lateral + varredura vertical = liga/desliga
 - `tt/tablet_daemon.py` — ligar/desligar, serviço, CLI, laço de despacho dos
