@@ -170,7 +170,7 @@ def on_draw(_w, cr):
         cr.set_source_rgba(0, 0.9, 0.9, 0.45)
         cr.rectangle(ax0 + 1, ay0 + 1, ax1 - ax0 - 2, ay1 - ay0 - 2)
         cr.stroke()
-        draw_text(cr, W / 2, 22, "mesa ativa · 1 dedo move o ponteiro · desenha: botão esq., 2 toques ou SHIFT SEGURADO · borracha: 1 parado + outro 2 toques (modo) ou botão dir. · 2 dedos: pinça/move · canto parado + 2 dedos: rola · 3 toques rápidos: desfaz · 2 na lateral + 3o vertical: sai",
+        draw_text(cr, W / 2, 22, "mesa ativa · 1 dedo move o ponteiro · desenha: botão esq., 2 toques ou SHIFT SEGURADO · borracha: 1 parado + outro 2 toques (modo) ou botão dir. · 2 dedos: rola · 3 dedos: pinça/move a área · 3 toques rápidos: desfaz · 2 na lateral + 3o vertical: sai",
                   12, (0, 0.9, 0.9, 0.4), align="center")
         s_w = min(280.0, W * 0.22)
         s_h = s_w * (H / W if W else 0.6)

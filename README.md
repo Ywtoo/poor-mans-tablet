@@ -11,7 +11,9 @@ como uma caneta — dá pra desenhar no Krita/GIMP com o dedo.
 - `Ctrl+Alt+Shift+R` reseta a área (volta ao tamanho máximo).
 - Não existe mais "arrastar retângulo" pra escolher área: a área vem do
   config (`~/.config/touchpad-tablet.json`) e se ajusta **só pela pinça de
-  2 dedos** (tamanho e posição, proporção física do pad travada).
+  3 dedos** (tamanho e posição, proporção física do pad travada).
+- A área azul na tela (overlay) só aparece no **Wayland**; em X11 ela é
+  ignorada (não dá pra desenhar por cima do compositor).
 
 No modo mesa:
 
@@ -23,39 +25,54 @@ No modo mesa:
 | **Segurar o Shift** do teclado (como pra fazer maiúscula) | enquanto segurado, qualquer toque desenha direto; soltou, para. **CapsLock ON** faz o mesmo em modo contínuo |
 | **1 dedo parado + o outro dando 2 toques rápidos** | **alterna o MODO BORRACHA** (escrever ↔ apagar, persistente; notificação avisa). No modo borracha, tudo que você desenha apaga |
 | Segurar o **botão direito do pad** + dedo | borracha **momentânea** (ponta de borracha BTN_TOOL_RUBBER — o Krita apaga direto; Photoshop não roda nativo no Linux, e a maioria dos apps de outro tipo ignora) |
-| 2 dedos: **pinça** | redimensiona a área mapeada |
-| 2 dedos: **arrastar juntos** | move a área mapeada |
-| **1 dedo parado num canto + 2 dedos mexendo** | **rola a página** (navegador etc.) — o movimento dos 2 dedos vira roda vertical/horizontal; **pinçar** nesse modo = zoom (Ctrl+roda) |
+| **2 dedos arrastando juntos** | **rola a página** (igual ao toque de 2 dedos do sistema: dedo descendo = página pra baixo; vertical e horizontal) |
+| 3 dedos: **pinça** | redimensiona a área mapeada |
+| 3 dedos: **arrastar juntos** | move a área mapeada |
 | **Toque rápido com 3 dedos** | **desfazer** (envia Ctrl+Z pro app focado) |
 | **2 dedos na mesma lateral (esq ou dir) + 3º descendo/subendo** | liga/desliga a mesa (funciona até com ela desligada; os 2 da lateral podem tremer) |
 | 4 dedos | desliga (saída de emergência) |
 
-## Como funciona (gestos)
+## Como funciona (gestos + módulos)
 
 O protocolo MT do kernel (protocolo B) reporta cada dedo num "slot" separado
 (`ABS_MT_SLOT` + `TRACKING_ID` + `POSITION_X/Y`). O libinput só entende
 rolagem/tap/etc. — o conjunto de gestos dele é fixo no código, não dá pra
 adicionar gestos personalizados por fora; por isso o daemon lê os eventos
-**crus** e calcula tudo diretamente: pinça = variação da distância entre 2
-dedos, pan = movimento do centroide, liga/desliga = checagem a cada frame, sem
-máquina de estados: com 3 dedos em contato, se 2 estão na banda lateral (35%
-junto da esquerda OU da direita — podem tremer) e o terceiro varreu ≥35% da
-altura a contar de onde encostou (em até 2,5 s), dispara — desde que nenhum
-dedo esteja ancorado num canto (a âncora cancela o liga/desliga pra virar
-rolagem). O pad é grabado exclusivamente (EVIOCGRAB) enquanto a mesa
-está ON e os traços saem numa caneta virtual uinput
-(BTN_TOOL_PEN/BTN_TOOL_RUBBER + ABS_X/Y/PRESSURE/DISTANCE) que o KWin/libinput
-trata como tablet. A rolagem de página sai num segundo uinput só com os eixos
-REL_WHEEL/REL_HWHEEL (+HI_RES), e o desfazer (toque de 3 dedos) e o zoom
-(pinça com âncora) saem num terceiro uinput "teclado" que aperta Ctrl+Z /
-Ctrl+roda — tudo dispositivo virtual, nada injetado por software externo.
+**crus** e calcula tudo diretamente: rolagem = movimento do centroide de 2
+dedos, pinça/pan da área = distância média e centroide de 3 dedos,
+liga/desliga = checagem a cada frame, sem máquina de estados: com 3 dedos em
+contato, se 2 estão na banda lateral (35% junto da esquerda OU da direita —
+podem tremer) e o terceiro varreu ≥35% da altura a contar de onde encostou
+(em até 2,5 s), dispara. O pad é grabado exclusivamente (EVIOCGRAB) enquanto a
+mesa está ON e os traços saem numa caneta virtual uinput
+(BTN_TOOL_PEN/BTN_TOOL_RUBBER/BTN_TOOL_MOUSE + ABS_X/Y/PRESSURE/DISTANCE) que o
+KWin/libinput trata como tablet — o modo cursor (BTN_TOOL_MOUSE) é o que move o
+ponteiro de verdade no Wayland. A rolagem sai num segundo uinput só com eixos
+REL_WHEEL/REL_HWHEEL (+HI_RES), e o desfazer (toque de 3 dedos) sai num terceiro
+uinput "teclado" que aperta Ctrl+Z — tudo dispositivo virtual, nada injetado por
+software externo.
+
+O código é modular (pacote `tt`), cada parte independente:
+
+- `tt/config.py` — settings, caminhos, notify, pid/calib, CapsLock
+- `tt/backend.py` — identificação: acha o touchpad e suas dimensões, lê o
+  tamanho da tela, detecção Wayland (só no Wayland mostra a área azul),
+  retângulo com proporção do pad
+- `tt/surface.py` — o que desenha na tela: uinput da caneta (pen/rubber/mouse)
+  + sintetizadores de roda e teclado
+- `tt/gesture_tap.py` — toque/traço/botões/modo borracha (1–2 dedos)
+- `tt/gesture_scroll.py` — rolagem de 2 dedos
+- `tt/gesture_area.py` — pinça/pan da área mapeada com 3 dedos
+- `tt/gesture_undo.py` — toque rápido de 3 dedos = Ctrl+Z
+- `tt/gesture_toggle.py` — lateral + varredura vertical = liga/desliga
+- `tt/base.py` — ligar/desligar, serviço, CLI, laço de despacho dos gestos
 
 ## Instalação
 
 ```
 sudo dnf install python3-evdev        # dependência
 pkexec ./root_setup.sh                # uma vez: grupo input + uinput (depois logout/login)
-./install.sh                          # copia p/ ~/.local/bin + serviço systemd do usuário
+./install.sh                          # pacote em ~/.local/lib/touchpad-tablet + shim em ~/.local/bin + serviço systemd
 ```
 
 ## Scripts
@@ -77,11 +94,16 @@ touchpad-tablet reselect     # desliga e já religa em modo de seleção
 ## Estrutura
 
 ```
-src/touchpad-tablet    daemon/cli (run | serve | toggle | status | calibrate | reselect)
-src/calib_overlay.py   sobreposição GTK3/X11 (seleção de área + guia da área ativa)
-tests/gesturepad.py    pad falso com cenário completo p/ E2E
-tests/fakepad.py       pad falso com stroke repetido
+src/touchpad-tablet          launcher fino (acha o pacote tt/ e chama tt.base.main)
+src/tt/*.py                  módulos (ver lista acima)
+src/touchpad-tablet.old-backup  monolito antigo (backup, não é usado)
+src/calib_overlay.py         sobreposição GTK3/X11 (guia da área ativa; só Wayland)
+tests/gesturepad.py          pad falso com cenário completo p/ E2E
+tests/fakepad.py             pad falso com stroke repetido
 ```
+
+Instalado: `~/.local/lib/touchpad-tablet/{tt/, calib_overlay.py}` +
+shim `~/.local/bin/touchpad-tablet`.
 
 ## Notas
 

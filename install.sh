@@ -8,9 +8,11 @@ if ! python3 -c "import evdev" 2>/dev/null; then
   exit 1
 fi
 
-mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/touchpad-tablet" "$HOME/.config/systemd/user"
 install -m 755 "$SRC/src/touchpad-tablet" "$HOME/.local/bin/touchpad-tablet"
-install -m 755 "$SRC/src/calib_overlay.py" "$HOME/.local/bin/calib_overlay.py"
+install -m 755 "$SRC/src/calib_overlay.py" "$HOME/.local/lib/touchpad-tablet/calib_overlay.py"
+rm -rf "$HOME/.local/lib/touchpad-tablet/tt"
+cp -r "$SRC/src/tt" "$HOME/.local/lib/touchpad-tablet/tt"
 
 cat > "$HOME/.config/systemd/user/touchpad-tablet.service" <<'EOF'
 [Unit]

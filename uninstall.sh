@@ -11,6 +11,7 @@ sleep 0.5
 rm -f "$HOME/.config/systemd/user/touchpad-tablet.service"
 rm -f "$HOME/.local/bin/touchpad-tablet"
 rm -f "$HOME/.local/bin/calib_overlay.py"
+rm -rf "$HOME/.local/lib/touchpad-tablet"
 systemctl --user daemon-reload
 systemctl --user reset-failed touchpad-tablet 2>/dev/null || true
 
