@@ -2,12 +2,18 @@
 """Touchpad -> drawing tablet launcher (mesa digitalizadora).
 
 Thin entrypoint: everything lives in the `tt` package (src/tt/):
-  tt.config   settings, paths, notifications, process bookkeeping
-  tt.backend  touchpad/screen discovery, mapping, Wayland check, blue overlay
-  tt.surface  uinput pen tablet (draw/erase/cursor) + scroll & key synths
-  tt.base     power on/off, service, CLI, main gesture dispatch loop
-  tt.gesture_*  tap/stroke, 2-finger scroll, 3-finger area, 3-tap undo,
-                side-sweep power toggle
+  tt.config            settings, paths, notifications, process bookkeeping
+  tt.device_detection  touchpad/screen discovery, mapping math, Wayland
+                       check, blue-area overlay spawning
+  tt.multitouch        Protocol B event parsing -> live finger frames
+  tt.virtual_tablet    the uinput pen device (draw / erase / cursor)
+  tt.synthetic_input   the uinput wheel (scroll) + keyboard (Ctrl+Z)
+  tt.tablet_daemon     power on/off, service, CLI, main gesture dispatch loop
+  tt.gesture_draw          tap/stroke/buttons/eraser mode (1-2 fingers)
+  tt.gesture_scroll        2-finger page scroll
+  tt.gesture_resize_move_area  3-finger pinch/pan of the mapped area
+  tt.gesture_undo          quick 3-finger tap = Ctrl+Z
+  tt.gesture_power_toggle  side band + vertical sweep = on/off
 Legacy monolith backup: touchpad-tablet.old-backup
 
 Commands: run | serve | toggle | status | calibrate | reselect
@@ -26,7 +32,7 @@ else:
     print("tt/ package not found (run install.sh?)", file=sys.stderr)
     sys.exit(1)
 
-from tt.base import main
+from tt.tablet_daemon import main
 
 if __name__ == "__main__":
     main()

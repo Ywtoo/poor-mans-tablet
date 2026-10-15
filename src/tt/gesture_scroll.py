@@ -3,28 +3,29 @@ centroid movement becomes wheel events. No anchors, no corner rules."""
 
 
 class Scroll:
-    def __init__(self, synth, xr, yr):
-        self.synth = synth
-        self.xr = xr
-        self.yr = yr
-        self.prev = None
+    def __init__(self, synthetic_input, pad_x_range, pad_y_range):
+        self.synthetic_input = synthetic_input
+        self.pad_x_range = pad_x_range
+        self.pad_y_range = pad_y_range
+        self.prev_centroid = None
 
     def reset(self):
-        self.prev = None
-        self.synth.reset()
+        self.prev_centroid = None
+        self.synthetic_input.reset()
 
     def frame(self, pts, now):
         if len(pts) != 2:
             self.reset()
             return
-        cx = (pts[0][0] + pts[1][0]) / 2.0
-        cy = (pts[0][1] + pts[1][1]) / 2.0
-        if self.prev is None:
-            self.prev = (cx, cy)
+        centroid_x = (pts[0][0] + pts[1][0]) / 2.0
+        centroid_y = (pts[0][1] + pts[1][1]) / 2.0
+        if self.prev_centroid is None:
+            self.prev_centroid = (centroid_x, centroid_y)
             return
-        dcx = cx - self.prev[0]
-        dcy = cy - self.prev[1]
-        self.prev = (cx, cy)
-        if abs(dcx) > self.xr or abs(dcy) > self.yr:
+        delta_x = centroid_x - self.prev_centroid[0]
+        delta_y = centroid_y - self.prev_centroid[1]
+        self.prev_centroid = (centroid_x, centroid_y)
+        if abs(delta_x) > self.pad_x_range or abs(delta_y) > self.pad_y_range:
             return
-        self.synth.wheel(dcy / self.yr, dcx / self.xr)
+        self.synthetic_input.scroll(delta_y / self.pad_y_range,
+                                    delta_x / self.pad_x_range)

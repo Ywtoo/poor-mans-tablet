@@ -1,6 +1,6 @@
-"""Base: power on/off (hotkey, dbus, gesture, systemd), the tablet serve loop
-that dispatches finger frames to the independent gesture modules, and the CLI.
-Public functions are in English on purpose."""
+"""The daemon proper: power on/off (hotkey, dbus, gesture, systemd), the
+tablet serve loop that dispatches finger frames to the independent gesture
+modules, and the CLI. Public functions are in English on purpose."""
 import os
 import select
 import shlex
@@ -10,15 +10,18 @@ import sys
 import threading
 import time
 
-from . import backend, gesture_toggle
+from . import device_detection
 from .config import (APP_ID, CALIB_FILE, DEBUG, LOG_FILE, PID_FILE, RUN_DIR,
                      drain, load_cfg, notify, running_pid, save_cfg,
                      write_calib)
-from .gesture_area import Area
+from .gesture_draw import Drawing
+from .gesture_power_toggle import power_toggle_fires, power_toggle_pending
+from .gesture_resize_move_area import ResizeMoveArea
 from .gesture_scroll import Scroll
-from .gesture_tap import Tap
 from .gesture_undo import Undo
-from .surface import Synth, Tablet
+from .multitouch import FingerTracker
+from .synthetic_input import SyntheticInput
+from .virtual_tablet import VirtualTablet
 
 # ---------------------------------------------------------------- on/off
 def spawn_serve():
@@ -89,36 +92,40 @@ def reselect():
 # ---------------------------------------------------------------- serve loop
 def serve():
     cfg = load_cfg()
-    dev = backend.find_pad(cfg["deviceName"].lower())
-    if dev is None:
+    pad = device_detection.find_pad(cfg["deviceName"].lower())
+    if pad is None:
         notify("Touchpad not found or no access (input group?)", timeout=5000)
         sys.exit(1)
 
-    ax, ay = backend.pad_ranges(dev)
-    pad_ar = (ax.max - ax.min) / float(ay.max - ay.min)
-    SW, SH = backend.screen_size()
-    wayland = backend.is_wayland()
+    x_axis, y_axis = device_detection.pad_ranges(pad)
+    pad_x_range = max(1, x_axis.max - x_axis.min)
+    pad_y_range = max(1, y_axis.max - y_axis.min)
+    pad_aspect = (x_axis.max - x_axis.min) / float(y_axis.max - y_axis.min)
+    screen_width, screen_height = device_detection.screen_size()
+    wayland = device_detection.is_wayland()
 
-    tablet = Tablet(ax, ay, cfg, None)
-    scr = dict(cfg["screen"])
-    scr = backend.fix_ar(scr, pad_ar, SW, SH)
-    tablet.scr = scr
-    synth = Synth()
+    screen_area = dict(cfg["screen"])
+    screen_area = device_detection.fit_to_pad_aspect(
+        screen_area, pad_aspect, screen_width, screen_height)
+    tablet = VirtualTablet(x_axis, y_axis, cfg, screen_area)
+    synthetic_input = SyntheticInput()
 
-    def commit_area(s):
-        cfg2 = load_cfg()
-        cfg2["screen"] = {k: round(v, 4) for k, v in s.items()}
-        cfg2["calibrated"] = True
-        save_cfg(cfg2)
-        print(f"area adjusted: {cfg2['screen']}", flush=True)
+    def commit_area(new_area):
+        fresh = load_cfg()
+        fresh["screen"] = {k: round(v, 4) for k, v in new_area.items()}
+        fresh["calibrated"] = True
+        save_cfg(fresh)
+        print(f"area adjusted: {fresh['screen']}", flush=True)
         push_state()
 
-    tap = Tap(tablet)
-    scroll = Scroll(synth, max(1, ax.max - ax.min), max(1, ay.max - ay.min))
-    area = Area(scr, backend.fix_ar, pad_ar, SW, SH, commit_area,
-                max(1, ax.max - ax.min), max(1, ay.max - ay.min))
-    undo = Undo(synth.undo, max(1, ax.max - ax.min))
-    overlay = backend.Overlay(wayland)
+    drawing = Drawing(tablet)
+    scroll = Scroll(synthetic_input, pad_x_range, pad_y_range)
+    resize_move = ResizeMoveArea(screen_area,
+                                 device_detection.fit_to_pad_aspect,
+                                 pad_aspect, screen_width, screen_height,
+                                 commit_area, pad_x_range, pad_y_range)
+    undo = Undo(synthetic_input.undo, pad_x_range)
+    overlay = device_detection.AreaOverlay(wayland)
 
     RUN_DIR.mkdir(parents=True, exist_ok=True)
     PID_FILE.write_text(str(os.getpid()))
@@ -131,65 +138,65 @@ def serve():
     signal.signal(signal.SIGINT, on_term)
 
     def push_state(extra=None):
-        st = {"mode": "tablet", "screen": {k: round(v, 4) for k, v in scr.items()},
-              "live": None}
+        state = {"mode": "tablet",
+                 "screen": {k: round(v, 4) for k, v in screen_area.items()},
+                 "live": None}
         if extra:
-            st.update(extra)
-        write_calib(st)
+            state.update(extra)
+        write_calib(state)
 
-    slots, live, down_t, down_y = {}, set(), {}, {}
-    cur = 0
-    kbs = {}
-    kbd_shift = set()
+    tracker = FingerTracker(x_axis, y_axis)
+    keyboards = {}
+    shift_held_keys = set()
 
     def open_keyboards():
-        from evdev import InputDevice as IDev, ecodes, list_devices
+        from evdev import InputDevice, ecodes, list_devices
         for path in list_devices():
-            if path in kbs:
+            if path in keyboards:
                 continue
             try:
-                kd = IDev(path)
+                keyboard = InputDevice(path)
             except OSError:
-                kbs[path] = None
+                keyboards[path] = None
                 continue
             try:
-                keys = set(kd.capabilities().get(ecodes.EV_KEY, []))
+                keys = set(keyboard.capabilities().get(ecodes.EV_KEY, []))
             except OSError:
-                kd.close()
-                kbs[path] = None
+                keyboard.close()
+                keyboards[path] = None
                 continue
             if (keys & {ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT}
-                    and "virtual" not in kd.name.lower()):
-                kbs[path] = kd
+                    and "virtual" not in keyboard.name.lower()):
+                keyboards[path] = keyboard
             else:
-                kd.close()
-                kbs[path] = None
+                keyboard.close()
+                keyboards[path] = None
 
     def cleanup(close_pad=True):
         CALIB_FILE.unlink(missing_ok=True)
         PID_FILE.unlink(missing_ok=True)
         overlay.stop()
         if close_pad:
-            dev.close()
-        for k in kbs.values():
-            if k is not None:
+            pad.close()
+        for keyboard in keyboards.values():
+            if keyboard is not None:
                 try:
-                    k.close()
+                    keyboard.close()
                 except Exception:
                     pass
         tablet.close()
-        synth.close()
+        synthetic_input.close()
 
     from evdev import ecodes
-    dev.grab()
+    pad.grab()
     if not cfg.get("calibrated"):
-        cfg["screen"] = {k: round(v, 4) for k, v in scr.items()}
+        cfg["screen"] = {k: round(v, 4) for k, v in screen_area.items()}
         cfg["calibrated"] = True
         save_cfg(cfg)
     push_state()
     overlay.start()
 
-    print(f"tablet ON pid={os.getpid()} pad={dev.path} area={scr} "
+    print(f"tablet ON pid={os.getpid()} pad={pad.path} area={screen_area} "
           f"wayland={wayland}", flush=True)
     print("1 finger: pointer · draw: left button / double-tap / Shift / CapsLock · "
           "eraser mode: still finger + 2 quick taps (right button = momentary) · "
@@ -197,114 +204,95 @@ def serve():
           "3-finger tap: Ctrl+Z · 2 side + 3rd vertical sweep: off · "
           "4 fingers: exit", flush=True)
 
-    last_live = [0.0]
-    last_kbd_scan = [0.0]
+    last_overlay_push = [0.0]
+    last_keyboard_scan = [0.0]
     open_keyboards()
     try:
         while not stop["flag"]:
-            fds = [dev.fd] + [kd.fd for kd in kbs.values() if kd]
-            rs, _, _ = select.select(fds, [], [], 1.0)
-            if not rs:
+            fds = [pad.fd] + [k.fd for k in keyboards.values() if k]
+            ready, _, _ = select.select(fds, [], [], 1.0)
+            if not ready:
                 overlay.ensure()
-                if time.monotonic() - last_kbd_scan[0] > 10:
-                    last_kbd_scan[0] = time.monotonic()
+                if time.monotonic() - last_keyboard_scan[0] > 10:
+                    last_keyboard_scan[0] = time.monotonic()
                     open_keyboards()
                 continue
-            for path, kd in list(kbs.items()):
-                if kd is None or kd.fd not in rs:
+            for path, keyboard in list(keyboards.items()):
+                if keyboard is None or keyboard.fd not in ready:
                     continue
                 try:
-                    kev = list(drain(kd))
+                    key_events = list(drain(keyboard))
                 except OSError:
                     print(f"kbd-watch(serve): {path} disconnected", flush=True)
-                    kbs.pop(path, None)
+                    keyboards.pop(path, None)
                     continue
-                for ev in kev:
+                for ev in key_events:
                     if ev.type == ecodes.EV_KEY and ev.code in (
                             ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT):
                         if ev.value:
-                            kbd_shift.add(ev.code)
+                            shift_held_keys.add(ev.code)
                         else:
-                            kbd_shift.discard(ev.code)
-            touched = False
-            if dev.fd not in rs:
+                            shift_held_keys.discard(ev.code)
+            if pad.fd not in ready:
                 continue
             try:
-                pad_events = list(drain(dev))
+                pad_events = list(drain(pad))
             except OSError:
                 print("pad gone; stopping tablet", flush=True)
                 stop["flag"] = True
                 continue
+            pad_touched = False
             for ev in pad_events:
                 if DEBUG:
                     print("pad:", ev, flush=True)
-                touched = True
-                if ev.type == ecodes.EV_ABS:
-                    if ev.code == ecodes.ABS_MT_SLOT:
-                        cur = ev.value
-                    elif ev.code == ecodes.ABS_MT_TRACKING_ID:
-                        if ev.value >= 0:
-                            live.add(cur)
-                            down_t[cur] = time.monotonic()
-                            down_y[cur] = None
-                        else:
-                            live.discard(cur)
-                            slots.pop(cur, None)
-                            down_t.pop(cur, None)
-                            down_y.pop(cur, None)
-                    elif ev.code == ecodes.ABS_MT_POSITION_X:
-                        slots.setdefault(cur, [ax.min, ay.min])[0] = ev.value
-                    elif ev.code == ecodes.ABS_MT_POSITION_Y:
-                        slots.setdefault(cur, [ax.min, ay.min])[1] = ev.value
-                        if cur in down_y and down_y[cur] is None:
-                            down_y[cur] = ev.value
-                elif ev.type == ecodes.EV_KEY and ev.code in (
+                pad_touched = True
+                if ev.type == ecodes.EV_KEY and ev.code in (
                         ecodes.BTN_LEFT, ecodes.BTN_RIGHT):
-                    tap.button(ev.code, ev.value, ecodes)
-                elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
-                    if len(live) >= 4:
+                    drawing.handle_button(ev.code, ev.value, ecodes)
+                elif tracker.handle(ev):
+                    if len(tracker.live_slots) >= 4:
                         stop["flag"] = True
                         continue
                     now = time.monotonic()
-                    ids = [s for s in sorted(live) if s in slots]
-                    pts = [(slots[s][0], slots[s][1], down_y.get(s),
-                            down_t.get(s)) for s in ids]
+                    ids, pts = tracker.snapshot()
                     n = len(pts)
                     if n == 3:
-                        tap.three()
+                        drawing.on_three_fingers()
                         scroll.reset()
-                        undo.frame3(ids, pts, now)
-                        if gesture_toggle.swipe3_check(pts, ax, ay, now):
+                        undo.on_three_fingers(ids, pts, now)
+                        if power_toggle_fires(pts, x_axis, y_axis, now):
                             print("3 fingers: side+swipe -> toggle fired",
                                   flush=True)
                             notify("OFF — 2 fingers on one side + vertical sweep")
                             stop["flag"] = True
-                        elif (gesture_toggle.swipe3_pending(pts, ax, ay, now)
-                              or undo.pending()):
-                            area.hold()
+                        elif (power_toggle_pending(pts, x_axis, y_axis, now)
+                              or undo.is_pending()):
+                            resize_move.hold()
                         else:
-                            area.frame(pts, now)
+                            resize_move.frame(pts, now)
                         continue
-                    undo.released(n, now)
-                    area.frame(pts, now)
-                    ep = tap.frame(ids, pts, now,
-                                   max(1, ax.max - ax.min), bool(kbd_shift))
-                    if n == 2 and not ep:
+                    undo.on_finger_count(n, now)
+                    resize_move.frame(pts, now)
+                    in_erase_episode = drawing.frame(
+                        ids, pts, now, pad_x_range, bool(shift_held_keys))
+                    if n == 2 and not in_erase_episode:
                         scroll.frame(pts, now)
                     else:
                         scroll.reset()
-            if touched and live and time.monotonic() - last_live[0] > 0.05:
-                last_live[0] = time.monotonic()
-                x, y = slots.get(cur, (ax.min, ay.min))
-                _, _, frac = tablet.map_pos(x, y)
-                push_state({"live": [round(frac[0], 4), round(frac[1], 4)]})
+            if (pad_touched and tracker.live_slots
+                    and time.monotonic() - last_overlay_push[0] > 0.05):
+                last_overlay_push[0] = time.monotonic()
+                x, y = tracker.last_reported_point()
+                _, _, screen_fracs = tablet.map_pos(x, y)
+                push_state({"live": [round(screen_fracs[0], 4),
+                                     round(screen_fracs[1], 4)]})
     finally:
         try:
-            area.reset()
-            tap.t.hide()
+            resize_move.reset()
+            tablet.hide()
         finally:
             try:
-                dev.ungrab()
+                pad.ungrab()
             except Exception:
                 pass
             cleanup()
@@ -353,28 +341,28 @@ def keyboard_watch_loop():
             if path in keyboards:
                 continue
             try:
-                d = InputDevice(path)
+                keyboard = InputDevice(path)
             except OSError:
                 keyboards[path] = None
                 continue
-            keys = set(d.capabilities().get(ecodes.EV_KEY, []))
+            keys = set(keyboard.capabilities().get(ecodes.EV_KEY, []))
             if (TRIGGER in keys and keys & CTRL and keys & ALT and keys & SHIFT
-                    and "virtual" not in d.name.lower()):
-                keyboards[path] = d
-                print(f"keyboard-watch: {path} ({d.name})", flush=True)
+                    and "virtual" not in keyboard.name.lower()):
+                keyboards[path] = keyboard
+                print(f"keyboard-watch: {path} ({keyboard.name})", flush=True)
             else:
-                d.close()
+                keyboard.close()
                 keyboards[path] = None
-        fds = [d.fd for d in keyboards.values() if d is not None]
+        fds = [k.fd for k in keyboards.values() if k is not None]
         if not fds:
             stop.wait(5)
             continue
-        rs, _, _ = select.select(fds, [], [], 5)
-        for path, dev in list(keyboards.items()):
-            if dev is None or dev.fd not in rs:
+        ready, _, _ = select.select(fds, [], [], 5)
+        for path, keyboard in list(keyboards.items()):
+            if keyboard is None or keyboard.fd not in ready:
                 continue
             try:
-                events = list(drain(dev))
+                events = list(drain(keyboard))
             except OSError:
                 print(f"keyboard-watch: {path} disconnected", flush=True)
                 keyboards.pop(path, None)
@@ -403,74 +391,49 @@ def pad_gesture_watch_loop():
     """Tablet OFF: 2 fingers anchored on one side + 3rd sweeping vertically
     turns it on. Does not grab; when the tablet is ON the serve loop grabs and
     this thread just sees silence (running_pid is checked too)."""
-    from evdev import ecodes
-
     cfg = load_cfg()
-    dev = None
-    ax = ay = None
-    slots, live, down_t, down_y, cur = {}, set(), {}, {}, 0
+    pad = None
+    tracker = None
+    x_axis = y_axis = None
     last_fire = 0.0
     while not KEYBOARD_STOP.is_set():
-        if dev is None:
-            dev = backend.find_pad(cfg["deviceName"].lower())
-            if dev is None:
+        if pad is None:
+            pad = device_detection.find_pad(cfg["deviceName"].lower())
+            if pad is None:
                 KEYBOARD_STOP.wait(3)
                 continue
-            ax, ay = backend.pad_ranges(dev)
-            slots, live, down_t, down_y, cur = {}, set(), {}, {}, 0
-            print(f"pad-gesture-watch: {dev.path} ({dev.name})", flush=True)
-        rs, _, _ = select.select([dev.fd], [], [], 2.0)
-        if not rs:
+            x_axis, y_axis = device_detection.pad_ranges(pad)
+            tracker = FingerTracker(x_axis, y_axis)
+            print(f"pad-gesture-watch: {pad.path} ({pad.name})", flush=True)
+        ready, _, _ = select.select([pad.fd], [], [], 2.0)
+        if not ready:
             continue
         try:
-            events = list(drain(dev))
+            events = list(drain(pad))
         except OSError:
             print("pad-gesture-watch: pad disconnected", flush=True)
             try:
-                dev.close()
+                pad.close()
             except Exception:
                 pass
-            dev = None
+            pad = None
             continue
         if running_pid() is not None:
-            slots.clear()
-            live.clear()
-            down_t.clear()
-            down_y.clear()
+            tracker.reset()
             continue
         for ev in events:
-            if ev.type == ecodes.EV_ABS:
-                if ev.code == ecodes.ABS_MT_SLOT:
-                    cur = ev.value
-                elif ev.code == ecodes.ABS_MT_TRACKING_ID:
-                    if ev.value >= 0:
-                        live.add(cur)
-                        down_t[cur] = time.monotonic()
-                        down_y[cur] = None
-                    else:
-                        live.discard(cur)
-                        slots.pop(cur, None)
-                        down_t.pop(cur, None)
-                        down_y.pop(cur, None)
-                elif ev.code == ecodes.ABS_MT_POSITION_X:
-                    slots.setdefault(cur, [ax.min, ay.min])[0] = ev.value
-                elif ev.code == ecodes.ABS_MT_POSITION_Y:
-                    slots.setdefault(cur, [ax.min, ay.min])[1] = ev.value
-                    if cur in down_y and down_y[cur] is None:
-                        down_y[cur] = ev.value
-            elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
+            if tracker.handle(ev):
                 now = time.monotonic()
-                pts = [(slots[s][0], slots[s][1], down_y.get(s), down_t.get(s))
-                       for s in sorted(live) if s in slots]
-                if gesture_toggle.swipe3_check(pts, ax, ay, now):
+                _ids, pts = tracker.snapshot()
+                if power_toggle_fires(pts, x_axis, y_axis, now):
                     if running_pid() is None and now - last_fire > 1.5:
                         last_fire = now
                         print("pad-gesture-watch: 3-finger gesture fired",
                               flush=True)
                         toggle()
-    if dev is not None:
+    if pad is not None:
         try:
-            dev.close()
+            pad.close()
         except Exception:
             pass
 

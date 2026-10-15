@@ -55,17 +55,21 @@ software externo.
 O código é modular (pacote `tt`), cada parte independente:
 
 - `tt/config.py` — settings, caminhos, notify, pid/calib, CapsLock
-- `tt/backend.py` — identificação: acha o touchpad e suas dimensões, lê o
-  tamanho da tela, detecção Wayland (só no Wayland mostra a área azul),
+- `tt/device_detection.py` — identificação: acha o touchpad e suas dimensões,
+  lê o tamanho da tela, detecção Wayland (só no Wayland mostra a área azul),
   retângulo com proporção do pad
-- `tt/surface.py` — o que desenha na tela: uinput da caneta (pen/rubber/mouse)
-  + sintetizadores de roda e teclado
-- `tt/gesture_tap.py` — toque/traço/botões/modo borracha (1–2 dedos)
+- `tt/multitouch.py` — parser do protocolo B (slot/tracking id/posição) que
+  gera os quadros de dedos ao vivo (usado pelo serve e pelo watcher)
+- `tt/virtual_tablet.py` — o que desenha na tela: uinput da caneta
+  (pen/rubber/mouse)
+- `tt/synthetic_input.py` — sintetizadores de roda (rolagem) e teclado (Ctrl+Z)
+- `tt/gesture_draw.py` — toque/traço/botões/modo borracha (1–2 dedos)
 - `tt/gesture_scroll.py` — rolagem de 2 dedos
-- `tt/gesture_area.py` — pinça/pan da área mapeada com 3 dedos
+- `tt/gesture_resize_move_area.py` — pinça/pan da área mapeada com 3 dedos
 - `tt/gesture_undo.py` — toque rápido de 3 dedos = Ctrl+Z
-- `tt/gesture_toggle.py` — lateral + varredura vertical = liga/desliga
-- `tt/base.py` — ligar/desligar, serviço, CLI, laço de despacho dos gestos
+- `tt/gesture_power_toggle.py` — lateral + varredura vertical = liga/desliga
+- `tt/tablet_daemon.py` — ligar/desligar, serviço, CLI, laço de despacho dos
+  gestos
 
 ## Instalação
 
@@ -94,7 +98,8 @@ touchpad-tablet reselect     # desliga e já religa em modo de seleção
 ## Estrutura
 
 ```
-src/touchpad-tablet          launcher fino (acha o pacote tt/ e chama tt.base.main)
+src/touchpad-tablet          launcher fino (acha o pacote tt/ e chama
+                             tt.tablet_daemon.main)
 src/tt/*.py                  módulos (ver lista acima)
 src/touchpad-tablet.old-backup  monolito antigo (backup, não é usado)
 src/calib_overlay.py         sobreposição GTK3/X11 (guia da área ativa; só Wayland)
