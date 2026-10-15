@@ -2,20 +2,27 @@
 """Touchpad -> mesa digitalizadora com atalho global (KDE Plasma 6 / Wayland).
 
 Fluxo:
-  Ctrl+Alt+Shift+T liga. Se ainda não calibrado, a sobreposição pede para
-  ARRASTAR um retângulo na TELA com o mouse/touchpad normal (o pad só é
-  grabado depois da seleção). A área escolhida na tela passa a ser o domínio
-  do touchpad: o pad inteiro mapeia esse retângulo com posição absoluta.
-  No modo mesa: 1 dedo mira/move. Desenhar: segurar o BOTÃO do pad, ou
-  dois toques rápidos (escreve enquanto o dedo ficar em cima), ou
-  SEGURANDO o Shift do teclado (igual quando se faz maiúscula: segurou
-  escreve, soltou parou) — CapsLock ligado também escreve direto.
+  Ctrl+Alt+Shift+T liga. A área do touchpad na tela vem do config (pad inteiro
+  mapeia esse retângulo com posição absoluta); o tamanho/movimento da área se
+  ajusta SÓ pela pinça de 2 dedos — não existe mais seleção arrastada.
+  No modo mesa: 1 dedo move o PONTEIRO (caneta some, vira "mouse" da mesa).
+  Desenhar: segurar o BOTÃO ESQUERDO do pad
+  com um dedo em cima, 2 TOQUES RÁPIDOS (escreve enquanto o dedo ficar em
+  cima), ou SEGURANDO o Shift do teclado (igual quando se faz maiúscula:
+  segurou escreve, soltou parou) — CapsLock ligado também escreve direto.
+  BORRACHA: (a) modo persistente — 1 dedo FICA PARADO e o outro dá 2 TOQUES
+  RÁPIDOS (encosta-larga, encosta-larga): alterna escrever↔apagar (notify
+  avisa); no modo borracha tudo que desenha apaga. (b) momentânea — segurar
+  o BOTÃO DIREITO com o dedo em cima (ponta de borracha BTN_TOOL_RUBBER;
+  o Krita entende, Photoshop não existe nativo p/ Linux).
   2 dedos = pinça redimensiona / arrasta move a área (proporção do pad
-  preservada). LIGA/DESLIGA: com a mesa desligada ou ligada, 2 dedos em
-  qualquer ponto da MESMA lateral do pad + um 3o dedo descendo/subindo.
-  4 dedos = saída de emergência. Atalho: Ctrl+Alt+Shift+T.
+  preservada). 1 dedo PARADO num canto + 2 dedos mexendo = rolar a página
+  (vertical/horizontal; pinçar nesse modo = zoom Ctrl+roda). Toque rápido com
+  3 dedos = desfazer (Ctrl+Z). LIGA/DESLIGA: 2 dedos em qualquer ponto da
+  MESMA lateral do pad + um 3o dedo descendo/subindo.
+  4 dedos = saída de emergência. Atalho: Ctrl+Alt+Shift+T (R re-seta a área).
 
-  run | serve | toggle | status | calibrate (força nova seleção de área)
+  run | serve | toggle | status | calibrate (reseta a área p/ tamanho máximo)
 
 Config: ~/.config/touchpad-tablet.json  ("screen": frações 0..1 da tela)
 """
@@ -224,15 +231,14 @@ def toggle():
         return
     cfg = load_cfg()
     if spawn_serve():
-        if cfg.get("calibrated"):
-            s = cfg["screen"]
-            notify("ATIVADA — desenha: botão do pad, 2 toques rápidos, ou SHIFT SEGURADO "
-                   "(igual maiúscula; CapsLock ligado idem). 2 dedos: pinça/move a área; "
-                   "2 dedos numa lateral + 3o descendo/subindo desliga; 4 dedos = fuga. "
-                   f"Tela x[{s['x0']:.2f}–{s['x1']:.2f}] y[{s['y0']:.2f}–{s['y1']:.2f}].",
-                   timeout=5000)
-        else:
-            notify("SELECIONE A ÁREA: arraste um retângulo na tela com o mouse/touchpad.")
+        notify("ATIVADA — 1 dedo move o ponteiro. Desenha: botão esquerdo, 2 toques "
+               "rápidos (dedo fica em cima) ou SHIFT SEGURADO (CapsLock ligado idem). "
+               "Borracha em MODO: 1 dedo parado + o outro dá 2 toques rápidos (volta "
+               "com o mesmo gesto); momentânea: botão direito segurando. "
+               "2 dedos: pinça/move a área · 1 dedo parado num canto + 2 mexendo: rola a página "
+               "(pinça com o canto = zoom) · 3 dedos tocados rapidinho: desfaz (Ctrl+Z) · "
+               "2 dedos numa lateral + 3o descendo/subindo: desliga · 4 dedos = fuga.",
+               timeout=5000)
 
 
 # ---------------------------------------------------------------- serve (child)
@@ -297,7 +303,9 @@ def serve():
                 "x1": round(ccx + w / 2, 4), "y1": round(ccy + h / 2, 4)}
 
     caps = {
-        ecodes.EV_KEY: [ecodes.BTN_TOOL_PEN, ecodes.BTN_STYLUS, ecodes.BTN_TOUCH],
+        ecodes.EV_KEY: [ecodes.BTN_TOOL_PEN, ecodes.BTN_TOOL_RUBBER,
+                        ecodes.BTN_TOOL_MOUSE,
+                        ecodes.BTN_STYLUS, ecodes.BTN_TOUCH],
         ecodes.EV_ABS: [
             (ecodes.ABS_X, AbsInfo(value=0, min=0, max=32767, fuzz=0, flat=0, resolution=160)),
             (ecodes.ABS_Y, AbsInfo(value=0, min=0, max=32767, fuzz=0, flat=0, resolution=160)),
@@ -306,6 +314,15 @@ def serve():
         ],
     }
     ui = UInput(caps, name="Touchpad-Tablet-Virtual")
+    scroll_caps = {ecodes.EV_REL: [
+        (ecodes.REL_WHEEL, AbsInfo(0, -20, 20, 0, 0, 1)),
+        (ecodes.REL_WHEEL_HI_RES, AbsInfo(0, -12000, 12000, 0, 0, 1800)),
+        (ecodes.REL_HWHEEL, AbsInfo(0, -20, 20, 0, 0, 1)),
+        (ecodes.REL_HWHEEL_HI_RES, AbsInfo(0, -12000, 12000, 0, 0, 1800)),
+    ]}
+    ui_sc = UInput(scroll_caps, name="Touchpad-Tablet-Scroll")
+    ui_kb = UInput({ecodes.EV_KEY: [ecodes.KEY_LEFTCTRL, ecodes.KEY_Z]},
+                   name="Touchpad-Tablet-Keys")
     RUN_DIR.mkdir(parents=True, exist_ok=True)
     PID_FILE.write_text(str(os.getpid()))
     stop = {"flag": False}
@@ -318,11 +335,11 @@ def serve():
 
     slots, live, down_t, down_y = {}, set(), {}, {}
     cur = 0
-    phase = "select" if not cfg.get("calibrated") else "tablet"
     SCR = dict(cfg["screen"])
     overlay = {"proc": None}
 
-    KEY_CODES = {ecodes.BTN_TOOL_PEN, ecodes.BTN_STYLUS, ecodes.BTN_TOUCH}
+    KEY_CODES = {ecodes.BTN_TOOL_PEN, ecodes.BTN_TOOL_RUBBER,
+                 ecodes.BTN_TOOL_MOUSE, ecodes.BTN_STYLUS, ecodes.BTN_TOUCH}
 
     def emit(code, value):
         if DEBUG:
@@ -347,7 +364,7 @@ def serve():
         return int(sx * 32767), int(sy * 32767), (sx, sy)
 
     def push_state(extra=None):
-        st = {"mode": phase, "screen": SCR, "live": None}
+        st = {"mode": "tablet", "screen": SCR, "live": None}
         if extra:
             st.update(extra)
         write_calib(st)
@@ -383,48 +400,28 @@ def serve():
         if close_pad:
             dev.close()
         ui.close()
+        ui_sc.close()
+        ui_kb.close()
 
-    # ---------------- fase 1: seleção da área na TELA (pad ainda livre)
-    if phase == "select":
-        spawn_overlay()
-        push_state()
-        print("fase select: aguardando retângulo da área", flush=True)
-        while not stop["flag"]:
-            select.select([dev.fd], [], [], 0.2)
-            try:
-                list(drain(dev))
-            except OSError:
-                print("pad desapareceu; encerrando select", flush=True)
-                stop["flag"] = True
-                continue
-            ensure_overlay()
-            done = (read_calib() or {}).get("done")
-            if done:
-                x0, y0 = min(done["x0"], done["x1"]), min(done["y0"], done["y1"])
-                x1, y1 = max(done["x0"], done["x1"]), max(done["y0"], done["y1"])
-                if x1 - x0 >= 0.02 and y1 - y0 >= 0.02:
-                    SCR = fix_ar({"x0": x0, "y0": y0, "x1": x1, "y1": y1})
-                    cfg["screen"] = SCR
-                    cfg["calibrated"] = True
-                    save_cfg(cfg)
-                    phase = "tablet"
-                    print(f"área da tela escolhida: {SCR}", flush=True)
-                    break
-        if stop["flag"]:
-            cleanup()
-            print("select cancelada", flush=True)
-            sys.exit(0)
-
-    # ---------------- fase 2: tablet (grab exclusivo do pad)
+    # ---------------- tablet (grab exclusivo do pad; área = config, resize só por pinça)
     dev.grab()
     SCR = fix_ar(SCR)
+    if not cfg.get("calibrated"):
+        cfg["screen"] = SCR
+        cfg["calibrated"] = True
+        save_cfg(cfg)
     push_state()
 
-    btn_down = False
+    btn = {"left": False, "right": False}
     gprev = None
-    pen = {"present": False, "touch": False}
-    stylus = False
+    pen = {"tool": None, "touch": False}
+    er = {"mode": False}
+    t2 = {"fs": {}, "mv": {}, "pos": {}, "still": {},
+          "anchor": None, "count": 0, "t_last": 0.0}
     kbs = {}
+    tap = {"t": None, "pos": None}
+    stroke = {"down": False, "t0": 0.0, "moved": 0.0, "pos": None, "taplock": False}
+    was3 = {"v": False}
     kbd_shift = set()
 
     def open_keyboards():
@@ -448,15 +445,28 @@ def serve():
             else:
                 kd.close()
                 kbs[path] = None
-    tap = {"t": None, "pos": None}
-    stroke = {"down": False, "t0": 0.0, "moved": 0.0, "pos": None, "taplock": False}
 
-    def pen_frame(x, y, touch):
-        px, py, _ = map_pos(x, y)
-        if not pen["present"]:
-            emit(ecodes.BTN_TOOL_PEN, 1)
+    TOOLS = {"pen": ecodes.BTN_TOOL_PEN, "rubber": ecodes.BTN_TOOL_RUBBER,
+             "mouse": ecodes.BTN_TOOL_MOUSE}
+
+    def tool_to(name):
+        cur_t = pen["tool"]
+        if cur_t == name:
+            return
+        if cur_t in ("pen", "rubber") and pen["touch"]:
+            emit(ecodes.BTN_TOUCH, 0)
+            emit(ecodes.ABS_PRESSURE, 0)
+            pen["touch"] = False
+        if cur_t is not None:
+            emit(TOOLS[cur_t], 0)
+        if name is not None:
+            emit(TOOLS[name], 1)
             emit(ecodes.ABS_DISTANCE, 0)
-            pen["present"] = True
+        pen["tool"] = name
+
+    def pen_frame(x, y, touch, rubber=False):
+        px, py, _ = map_pos(x, y)
+        tool_to("rubber" if rubber else "pen")
         if touch != pen["touch"]:
             emit(ecodes.BTN_TOUCH, 1 if touch else 0)
             pen["touch"] = touch
@@ -465,17 +475,244 @@ def serve():
         emit(ecodes.ABS_PRESSURE, 1024 if touch else 0)
         syn()
 
+    def hover_frame(x, y):
+        """1 dedo sem escrever: move o PONTEIRO de verdade (mouse em modo cursor)."""
+        px, py, _ = map_pos(x, y)
+        tool_to("mouse")
+        emit(ecodes.ABS_X, px)
+        emit(ecodes.ABS_Y, py)
+        syn()
+
     def pen_hide():
-        if not pen["present"]:
+        if pen["tool"] is None:
             return
-        if pen["touch"]:
+        if pen["tool"] in ("pen", "rubber") and pen["touch"]:
             emit(ecodes.BTN_TOUCH, 0)
             emit(ecodes.ABS_PRESSURE, 0)
             pen["touch"] = False
         emit(ecodes.ABS_DISTANCE, 1)
-        emit(ecodes.BTN_TOOL_PEN, 0)
-        pen["present"] = False
+        emit(TOOLS[pen["tool"]], 0)
+        pen["tool"] = None
         syn()
+
+    wacc = {"y": 0.0, "x": 0.0}
+
+    def wheel(dy_frac, dx_frac):
+        """Rolar página: dedo descendo (dy>0) = pra baixo na página (roda negativa)."""
+        nh = -int(round(dy_frac * 5400))
+        nx = int(round(dx_frac * 3600))
+        if nh:
+            ui_sc.write(ecodes.EV_REL, ecodes.REL_WHEEL_HI_RES, nh)
+            wacc["y"] += nh
+            while wacc["y"] >= 1800:
+                ui_sc.write(ecodes.EV_REL, ecodes.REL_WHEEL, 1)
+                wacc["y"] -= 1800
+            while wacc["y"] <= -1800:
+                ui_sc.write(ecodes.EV_REL, ecodes.REL_WHEEL, -1)
+                wacc["y"] += 1800
+        if nx:
+            ui_sc.write(ecodes.EV_REL, ecodes.REL_HWHEEL_HI_RES, nx)
+            wacc["x"] += nx
+            while wacc["x"] >= 1800:
+                ui_sc.write(ecodes.EV_REL, ecodes.REL_HWHEEL, 1)
+                wacc["x"] -= 1800
+            while wacc["x"] <= -1800:
+                ui_sc.write(ecodes.EV_REL, ecodes.REL_HWHEEL, -1)
+                wacc["x"] += 1800
+        if nh or nx:
+            ui_sc.syn()
+
+    def zoom(steps):
+        if not steps:
+            return
+        ui_kb.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 1)
+        ui_kb.syn()
+        for _ in range(abs(steps)):
+            s = 1 if steps > 0 else -1
+            ui_sc.write(ecodes.EV_REL, ecodes.REL_WHEEL_HI_RES, 1800 * s)
+            ui_sc.write(ecodes.EV_REL, ecodes.REL_WHEEL, s)
+            ui_sc.syn()
+        ui_kb.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 0)
+        ui_kb.syn()
+
+    def undo():
+        print("3dedos: toque rápido → Ctrl+Z", flush=True)
+        ui_kb.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 1)
+        ui_kb.write(ecodes.EV_KEY, ecodes.KEY_Z, 1)
+        ui_kb.syn()
+        ui_kb.write(ecodes.EV_KEY, ecodes.KEY_Z, 0)
+        ui_kb.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 0)
+        ui_kb.syn()
+
+    tap3 = {"t0": None, "armed": False, "off_at": None, "moved": 0.0, "last": {}}
+    sc3 = {"anchor": None, "still": {}, "last": None, "moved2": 0.0,
+           "engaged": False, "zacc": 0.0}
+
+    def reset3():
+        sc3["anchor"] = None
+        sc3["still"].clear()
+        sc3["last"] = None
+        sc3["moved2"] = 0.0
+        sc3["engaged"] = False
+        sc3["zacc"] = 0.0
+        wacc["y"] = 0.0
+        wacc["x"] = 0.0
+
+    def tap3_update(ids, pts, now):
+        xr = max(1, ax.max - ax.min)
+        if tap3["t0"] is None:
+            tap3["t0"] = now
+            tap3["armed"] = True
+            tap3["off_at"] = None
+            tap3["moved"] = 0.0
+            tap3["last"] = {s: (p[0], p[1]) for s, p in zip(ids, pts)}
+            return
+        if tap3["armed"]:
+            for s, p in zip(ids, pts):
+                q = tap3["last"].get(s)
+                if q is not None:
+                    tap3["moved"] += math.hypot(p[0] - q[0], p[1] - q[1])
+                tap3["last"][s] = (p[0], p[1])
+            if now - tap3["t0"] > 0.5 or tap3["moved"] > 0.15 * xr:
+                tap3["armed"] = False
+
+    def tap3_release(n_live, now):
+        if tap3["t0"] is None:
+            return
+        if tap3["armed"] and tap3["off_at"] is None:
+            tap3["off_at"] = now
+        if n_live == 0:
+            if (tap3["armed"] and tap3["off_at"] is not None
+                    and now - tap3["off_at"] < 0.3 and now - tap3["t0"] < 0.9):
+                undo()
+            tap3["t0"] = None
+            tap3["armed"] = False
+            tap3["off_at"] = None
+        elif not tap3["armed"]:
+            tap3["t0"] = None
+            tap3["off_at"] = None
+
+    def scroll3_update(ids, pts, now):
+        """1 dedo parado num canto + 2 mexendo = rolar página (pinça = zoom).
+        Retorna True quando o episódio virou rolagem (suprime o liga/desliga)."""
+        xr = max(1, ax.max - ax.min)
+        yr = max(1, ay.max - ay.min)
+        eps = 0.02 * xr
+        for s, p in zip(ids, pts):
+            q = sc3["still"].get(s)
+            if q is None or math.hypot(p[0] - q[0], p[1] - q[1]) > eps:
+                sc3["still"][s] = (p[0], p[1], now)
+        if not sc3["engaged"]:
+            anchor = None
+            for s, p in zip(ids, pts):
+                q = sc3["still"].get(s)
+                if q is None or now - q[2] < 0.25:
+                    continue
+                left = p[0] < ax.min + 0.24 * xr
+                right = p[0] > ax.max - 0.24 * xr
+                top = p[1] < ay.min + 0.24 * yr
+                bot = p[1] > ay.max - 0.24 * yr
+                if (left or right) and (top or bot):
+                    anchor = s
+                    break
+            if anchor is None:
+                sc3["anchor"] = None
+                sc3["last"] = None
+                sc3["moved2"] = 0.0
+                return False
+            if sc3["anchor"] != anchor:
+                sc3["anchor"] = anchor
+                sc3["last"] = None
+                sc3["moved2"] = 0.0
+            aid = anchor
+        else:
+            aid = sc3["anchor"]
+        others = [p for s, p in zip(ids, pts) if s != aid]
+        if len(others) != 2:
+            return sc3["engaged"]
+        p0, p1 = others
+        cx = (p0[0] + p1[0]) / 2.0
+        cy = (p0[1] + p1[1]) / 2.0
+        d = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        last = sc3["last"]
+        sc3["last"] = (cx, cy, d)
+        if last is None:
+            return sc3["engaged"]
+        dcx = cx - last[0]
+        dcy = cy - last[1]
+        if not sc3["engaged"]:
+            sc3["moved2"] += math.hypot(dcx, dcy)
+            if sc3["moved2"] >= 0.06 * xr:
+                sc3["engaged"] = True
+                print("3dedos: rolagem engatilhada (1 dedo no canto)", flush=True)
+            return False
+        wheel(dcy / yr, dcx / xr)
+        ld = last[2]
+        if ld > 1 and d > 1:
+            sc3["zacc"] += math.log(d / ld)
+            if abs(sc3["zacc"]) >= 0.18:
+                steps = int(round(sc3["zacc"] / 0.18))
+                zoom(steps)
+                sc3["zacc"] -= 0.18 * steps
+        return True
+
+    def tap2_update(ids, pts, now):
+        """1 dedo PARADO (âncora) + o outro dando 2 toques rápidos = liga/desliga
+        o modo borracha (persistente). Retorna (episódio_ativo, toggled) — ativo
+        suprime pinça/traço durante o gesto."""
+        xr = max(1, ax.max - ax.min)
+        eps = 0.05 * xr
+        m = {s: (p[0], p[1]) for s, p in zip(ids, pts)}
+        for s, (x, y) in m.items():
+            if s not in t2["fs"]:
+                t2["fs"][s] = now
+                t2["mv"][s] = 0.0
+                t2["still"][s] = (x, y, now)
+            else:
+                ox, oy = t2["pos"].get(s, (x, y))
+                t2["mv"][s] += math.hypot(x - ox, y - oy)
+                sx, sy, st = t2["still"][s]
+                if math.hypot(x - sx, y - sy) > eps:
+                    t2["still"][s] = (x, y, now)
+            t2["pos"][s] = (x, y)
+        anchors = [s for s in m if now - t2["still"][s][2] >= 0.3]
+        toggled = False
+        for s in [q for q in list(t2["fs"]) if q not in m]:
+            age = now - t2["fs"].get(s, now)
+            if (s != t2["anchor"] and t2["anchor"] in m
+                    and age < 0.35 and t2["mv"].get(s, 9e9) < 0.12 * xr):
+                if t2["count"] and now - t2["t_last"] < 0.7:
+                    t2["count"] += 1
+                else:
+                    t2["count"] = 1
+                t2["t_last"] = now
+                if t2["count"] >= 2:
+                    t2["count"] = 0
+                    t2["anchor"] = None
+                    er["mode"] = not er["mode"]
+                    toggled = True
+                    print(f"borracha: {'ON' if er['mode'] else 'OFF'} (1 parado + 2 toques)",
+                          flush=True)
+                    notify("MESA: APAGANDO — repita o gesto p/ voltar a escrever"
+                           if er["mode"] else "MESA: DESENHANDO")
+            for d in (t2["fs"], t2["mv"], t2["pos"], t2["still"]):
+                d.pop(s, None)
+        if not m:
+            t2["anchor"] = None
+            t2["count"] = 0
+        elif t2["anchor"] is not None and t2["anchor"] not in m:
+            t2["anchor"] = None
+            t2["count"] = 0
+        ep = False
+        if len(m) == 2 and anchors:
+            a = anchors[0]
+            t2["anchor"] = a
+            other = [s for s in m if s != a]
+            if t2["count"] > 0 or (other and now - t2["fs"][other[0]] < 0.4):
+                ep = True
+        elif t2["count"] > 0 and len(m) == 1 and t2["anchor"] in m:
+            ep = True
+        return ep, toggled
 
     def gesture_apply(p0, p1):
         """2 dedos: pinça escala a área, centroide move a área (proporção do pad fixa)."""
@@ -513,8 +750,11 @@ def serve():
         print(f"área ajustada: {SCR}", flush=True)
 
     print(f"tablet ON pid={os.getpid()} pad={dev.path} screen={SCR}", flush=True)
-    print("1 dedo: mover · desenha com botão/2-toques-rápidos/Shift segurando/CapsLock · "
-          "2 dedos: pinça/move a área · 2 na mesma lateral + 3o na vertical: sair · 4 dedos: fuga", flush=True)
+    print("1 dedo: mover ponteiro · desenha: botão esquerdo / 2-toques / Shift segurando / CapsLock · "
+          "borracha MODO = 1 parado + outro 2 toques (ou botão direito momentâneo) · "
+          "2 dedos: pinça/move a área · "
+          "canto parado + 2: rola página (pinça=zoom) · 3 dedos toque rápido: Ctrl+Z · "
+          "2 na mesma lateral + 3o na vertical: sair · 4 dedos: fuga", flush=True)
     last_live = [0.0]
     last_kbd_scan = [0.0]
     grabbed = True
@@ -577,20 +817,22 @@ def serve():
                         if cur in down_y and down_y[cur] is None:
                             down_y[cur] = ev.value
                 elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_LEFT:
-                    btn_down = bool(ev.value)
+                    btn["left"] = bool(ev.value)
                 elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_RIGHT:
-                    if bool(ev.value) != stylus:
-                        stylus = bool(ev.value)
-                        emit(ecodes.BTN_STYLUS, 1 if stylus else 0)
-                        syn()
+                    btn["right"] = bool(ev.value)
                 elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
                     if len(live) >= 4:
                         stop["flag"] = True
                         continue
                     now = time.monotonic()
+                    ids = [s for s in sorted(live) if s in slots]
                     pts = [(slots[s][0], slots[s][1], down_y.get(s), down_t.get(s))
-                           for s in sorted(live) if s in slots]
+                           for s in ids]
+                    ep, _tg = tap2_update(ids, pts, now)
                     if len(pts) == 3:
+                        t2["anchor"] = None
+                        t2["count"] = 0
+                        was3["v"] = True
                         pen_hide()
                         stroke["down"] = False
                         stroke["taplock"] = False
@@ -598,24 +840,41 @@ def serve():
                         if gprev is not None:
                             gesture_commit()
                             gprev = None
-                        if swipe3_check(pts, ax, ay, now):
+                        tap3_update(ids, pts, now)
+                        if (not scroll3_update(ids, pts, now)
+                                and swipe3_check(pts, ax, ay, now)):
                             print("3dedos: liga/desliga disparou", flush=True)
                             notify("DESATIVADA — 2 dedos na lateral + passada vertical")
                             stop["flag"] = True
                         continue
+                    tap3_release(len(pts), now)
+                    reset3()
                     if len(pts) >= 2:
                         pen_hide()
                         stroke["down"] = False
                         stroke["taplock"] = False
                         tap["t"] = None
-                        gesture_apply(pts[0], pts[1])
+                        if not was3["v"]:
+                            if ep:
+                                if gprev is not None:
+                                    gesture_commit()
+                                    gprev = None
+                            else:
+                                gesture_apply(pts[0], pts[1])
+                        was3["v"] = False
                         continue
+                    was3["v"] = False
                     if gprev is not None:
                         gesture_commit()
                         gprev = None
                     if len(pts) == 1:
                         p = pts[0]
                         xr = max(1, ax.max - ax.min)
+                        if ep:
+                            # entre os toques do gesto da borracha: nada de traço,
+                            # só o ponteiro segue a âncora
+                            hover_frame(p[0], p[1])
+                            continue
                         if not stroke["down"]:
                             stroke["down"] = True
                             stroke["t0"] = now
@@ -631,7 +890,12 @@ def serve():
                                 stroke["moved"] += math.hypot(p[0] - stroke["pos"][0],
                                                               p[1] - stroke["pos"][1])
                             stroke["pos"] = p
-                        pen_frame(p[0], p[1], caps_on() or bool(kbd_shift) or btn_down or stroke["taplock"])
+                        writing = (caps_on() or bool(kbd_shift) or btn["left"]
+                                   or btn["right"] or stroke["taplock"])
+                        if writing:
+                            pen_frame(p[0], p[1], True, btn["right"] or er["mode"])
+                        else:
+                            hover_frame(p[0], p[1])
                     else:
                         if stroke["down"]:
                             xr = max(1, ax.max - ax.min)
@@ -886,22 +1150,24 @@ def recalibrate():
     if pid:
         os.kill(pid, signal.SIGTERM)
         time.sleep(0.5)
+    cfg["screen"] = {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}
     cfg["calibrated"] = False
     save_cfg(cfg)
-    notify("Recalibração pendente: ligue (Ctrl+Alt+Shift+T) e arraste a nova área na tela.")
+    notify("Área vai recomeçar do tamanho máximo; ajuste com a pinça de 2 dedos.")
 
 
 def reselect():
-    """Desliga (se ativo) e religa já em fase de seleção de área."""
+    """Ctrl+Alt+Shift+R: desliga (se ativo) e religa com a área resetada."""
     pid = running_pid()
     if pid:
         os.kill(pid, signal.SIGTERM)
         time.sleep(0.5)
     cfg = load_cfg()
+    cfg["screen"] = {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}
     cfg["calibrated"] = False
     save_cfg(cfg)
     if spawn_serve():
-        notify("SELEÇÃO DE ÁREA: arraste um retângulo na tela com o mouse/touchpad normal.")
+        notify("ÁREA RESETADA — redimensiona/move com pinça de 2 dedos.")
 
 
 if __name__ == "__main__":
