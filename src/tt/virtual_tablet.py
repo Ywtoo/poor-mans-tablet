@@ -100,17 +100,20 @@ class VirtualTablet:
         self._syn()
 
     def hide(self):
-        """Lift the tip / park the tool (all fingers left the pad)."""
-        if self.active_tool is None:
-            return
-        if self.active_tool in ("pen", "rubber") and self.tip_down:
-            self._emit(ecodes.BTN_TOUCH, 0)
-            self._emit(ecodes.ABS_PRESSURE, 0)
-            self.tip_down = False
-        self._emit(ecodes.ABS_DISTANCE, 1)
-        self._emit(TOOL_CODES[self.active_tool], 0)
-        self.active_tool = None
-        self._syn()
+        """Lift the tip / park the pen after all fingers left the pad. The
+        mouse tool deliberately NEVER leaves proximity: once it has owned the
+        pointer, releasing it makes KWin blank the visible cursor until the
+        next touch, and the pointer must stay on screen all the time."""
+        if self.active_tool in ("pen", "rubber"):
+            if self.tip_down:
+                self._emit(ecodes.BTN_TOUCH, 0)
+                self._emit(ecodes.ABS_PRESSURE, 0)
+                self.tip_down = False
+            self._emit(ecodes.ABS_DISTANCE, 1)
+            self._emit(TOOL_CODES[self.active_tool], 0)
+            self.active_tool = None
+            self._switch_tool("mouse")
+            self._syn()
 
     def close(self):
         self.uinput.close()
