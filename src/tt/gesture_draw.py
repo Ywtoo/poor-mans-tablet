@@ -80,8 +80,8 @@ class Drawing:
                     toggled = True
                     print(f"eraser mode: {'ON' if self.eraser_mode else 'OFF'} "
                           "(still finger + two quick taps)", flush=True)
-                    notify("TABLET: APAGANDO — repeat the gesture to draw again"
-                           if self.eraser_mode else "TABLET: DESENHANDO")
+                    notify("ERASER MODE — same gesture again to draw"
+                           if self.eraser_mode else "DRAW MODE")
             for d in (episode["first_touch"], episode["movement"],
                       episode["position"], episode["still_anchor"]):
                 d.pop(slot, None)

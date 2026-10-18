@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Instala o touchpad-tablet (parte usuário). Root uma vez: ./root_setup.sh via pkexec.
+# Installs touchpad-tablet (user side). Root once: pkexec ./root_setup.sh
 set -eu
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
 if ! python3 -c "import evdev" 2>/dev/null; then
-  echo "faltando python3-evdev — instale:  sudo dnf install python3-evdev" >&2
+  echo "missing python3-evdev — install it first (see requirements.txt)" >&2
   exit 1
 fi
 
-# Dependências que o código importa além do evdev: ausentes, o app roda pela
-# metade (ponteiro desalinhado / sem serviço residente e sem overlay).
+# Dependencies the code imports beyond evdev: without them the app only half
+# works (misaligned pointer / no resident service and no overlay).
 missing=""
 python3 -c "import Xlib.display" 2>/dev/null || missing+=" python3-xlib"
 python3 -c "import gi; gi.require_version('Gtk','3.0')" 2>/dev/null || missing+=" PyGObject+GTK3 (python3-gobject/gtk3)"
-[ -n "$missing" ] && echo "AVISO: faltando:$missing — o mapeamento pode cair em 1920x1080 e o serviço 'run' (atalho + sobreposição) não sobe." >&2
-command -v notify-send >/dev/null || echo "AVISO: notify-send ausente (pacote libnotify) — você não verá nenhuma mensagem de liga/desliga." >&2
+[ -n "$missing" ] && echo "WARNING: missing:$missing — mapping may fall back to 1920x1080 and the 'run' service (hotkey + overlay) will not start." >&2
+command -v notify-send >/dev/null || echo "WARNING: notify-send missing (libnotify) — you will not see any on/off message." >&2
 
 mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/touchpad-tablet" "$HOME/.config/systemd/user"
 install -m 755 "$SRC/src/touchpad-tablet" "$HOME/.local/bin/touchpad-tablet"
@@ -22,20 +22,20 @@ install -m 755 "$SRC/src/calib_overlay.py" "$HOME/.local/lib/touchpad-tablet/cal
 rm -rf "$HOME/.local/lib/touchpad-tablet/tt"
 cp -r "$SRC/src/tt" "$HOME/.local/lib/touchpad-tablet/tt"
 
-# `sg input` é a ponte quando o usuário ainda não fez logout/login depois do
-# usermod. A path do binário varia entre distros, então resolvemos em vez de
-# chumbar /usr/bin/sg.
+# `sg input` is the bridge while the user has not logged out/in again after the
+# usermod. The binary path differs across distros, so resolve it instead of
+# hardcoding /usr/bin/sg.
 SG="$(command -v sg || true)"
 if [ -n "$SG" ]; then
   EXEC_START="$SG input -c \"%h/.local/bin/touchpad-tablet run\""
 else
-  echo "AVISO: 'sg' (shadow-utils) não encontrado; o serviço parte direto no binário e só funciona com o grupo input já ativo no login." >&2
+  echo "WARNING: 'sg' (shadow-utils) not found; the service starts the binary directly and only works once the input group is active in your login." >&2
   EXEC_START="%h/.local/bin/touchpad-tablet run"
 fi
 
 cat > "$HOME/.config/systemd/user/touchpad-tablet.service" <<EOF
 [Unit]
-Description=Touchpad tablet (mesa digitalizadora) hotkey daemon
+Description=Touchpad tablet (drawing tablet) hotkey daemon
 PartOf=graphical-session.target
 After=graphical-session.target
 
@@ -53,7 +53,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now touchpad-tablet
 
 if ! id -nG "$USER" | grep -qw input; then
-  echo "AVISO: rode './root_setup.sh' com pkexec uma vez e faça logout/login (grupo input)."
+  echo "WARNING: run 'pkexec ./root_setup.sh' once and log out/in (input group)."
 fi
 
-echo "Instalado. Atalho: Ctrl+Alt+Shift+T  |  recalibrar: touchpad-tablet calibrate"
+echo "Installed. Shortcut: Ctrl+Alt+Shift+T  |  reset area: touchpad-tablet calibrate"

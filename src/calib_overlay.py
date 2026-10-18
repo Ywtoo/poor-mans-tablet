@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Sobreposição da mesa digitalizadora (GTK3/X11 via XWayland) — só ajuda
-visual, nunca input próprio em modo tablet.
+"""Drawing tablet overlay (GTK3/X11 through XWayland) — a visual guide only,
+never an input target of its own in tablet mode.
 
-Modos (estado lido de $XDG_RUNTIME_DIR/touchpad-tablet/calib.json):
-  select — fundo translúcido; arraste um retângulo na TELA com o mouse para
-           definir a área; ao soltar, o retângulo é escrito em "done".
-  tablet — borda ciano + texto de ajuda + minimapa no canto com o dedo
-           ("live"). Input-shaping VAZIO: cliques/hover atravessam a janela e
-           quem recebe o ponteiro é a aplicação de baixo (cruz, I-beam etc.).
+Modes (state read from $XDG_RUNTIME_DIR/touchpad-tablet/calib.json):
+  select — translucent background; drag a rectangle on the SCREEN with the
+           mouse to define the area; on release the rectangle is written "done".
+  tablet — cyan border + help text + a minimap in the corner with the live
+           finger. EMPTY input-shaping: clicks/hover pass through the window to
+           the application below it (crosshair, I-beam, etc.).
 
-Sai quando o daemon apaga o arquivo de estado.
+Exits when the daemon deletes the state file.
 """
 import glob
 import json
@@ -32,7 +32,7 @@ if not os.environ.get("DISPLAY"):
     cands = sorted(glob.glob("/tmp/.X11-unix/X*"))
     if cands:
         os.environ["DISPLAY"] = ":" + os.path.basename(cands[-1])[1:]
-# GDK lê o backend no dlopen da lib — tem que ser antes de importar gi
+# GDK picks the backend when the lib is dlopen'd — must be set before `import gi`
 os.environ["GDK_BACKEND"] = "x11"
 
 import gi
@@ -87,19 +87,19 @@ def init_x11():
         print(f"overlay: x11 ok, xid={xw.id}", flush=True)
         return True
     except Exception as e:
-        print("x11 shape indisponível:", e, flush=True)
+        print("overlay: x11 shape unavailable:", e, flush=True)
         return False
 
 
 def apply_input_shape():
     if not init_x11():
-        print("overlay: sem x11 — INPUT NAO VAZIO", flush=True)
+        print("overlay: no x11 — INPUT SHAPE NOT EMPTY", flush=True)
         return
     mask = x11["solid"] if drag["interactive"] else x11["empty"]
     x11["win"].shape_mask(shape.SO.Set, shape.SK.Input, 0, 0, mask)
     x11["d"].sync()
-    print("overlay: input-shape aplicado:",
-          "solido (select)" if drag["interactive"] else "VAZIO (tablet)",
+    print("overlay: input-shape applied:",
+          "solid (select)" if drag["interactive"] else "EMPTY (tablet)",
           flush=True)
 
 
@@ -120,7 +120,7 @@ def poll():
         drag["interactive"] = new_inter
         apply_input_shape()
     _ticks[0] += 1
-    if _ticks[0] % 50 == 0 and init_x11():  # ~2s: garante que continua no topo
+    if _ticks[0] % 50 == 0 and init_x11():  # ~2s: make sure it stays on top
         x11["win"].raise_window()
         x11["d"].flush()
     win.queue_draw()
@@ -160,13 +160,13 @@ def on_draw(_w, cr):
     mode = d.get("mode", "select")
     live = d.get("live")
 
-    # fundo transparente
+    # transparent background
     cr.set_source_rgba(0, 0, 0, 0)
     cr.paint()
 
     if mode == "tablet":
         s = d.get("screen") or {"x0": 0, "y0": 0, "x1": 1, "y1": 1}
-        # contorno discreto da área mapeada (guia, não chama atenção)
+        # discreet outline of the mapped area (a guide, not a distraction)
         ax0, ay0, ax1, ay1 = s["x0"] * W, s["y0"] * H, s["x1"] * W, s["y1"] * H
         cr.set_source_rgba(0, 0.9, 0.9, 0.025)
         cr.rectangle(ax0, ay0, ax1 - ax0, ay1 - ay0)
@@ -176,12 +176,12 @@ def on_draw(_w, cr):
         cr.rectangle(ax0 + 1, ay0 + 1, ax1 - ax0 - 2, ay1 - ay0 - 2)
         cr.stroke()
         draw_text(cr, W / 2, 22,
-                  "mesa ativa · 1 dedo move o ponteiro (botões = clique-arraste) · "
-                  "desenha: 2 toques ou SHIFT · borracha: 1 parado + outro 2 toques "
-                  "(modo) ou arrastar com botão dir. · 2 dedos: rola · "
-                  "afastar/juntar: zoom · 3 dedos: 1 no canto "
-                  "+ 2 movendo = redimensiona/move · 3 toques rápidos: desfaz · "
-                  "2 na lateral + 3o vertical: sai",
+                  "tablet on · 1 finger moves the pointer (pad buttons = click-drag) · "
+                  "draw: 2 quick taps or SHIFT · eraser: 1 still + other 2 taps "
+                  "(mode) or drag with the right button · 2 fingers: scroll · "
+                  "spread/pinch: zoom · 3 fingers: 1 in a corner "
+                  "+ 2 moving = resize/move area · 3 quick taps: undo · "
+                  "2 on a side + 3rd vertical: off",
                   11, (0, 0.9, 0.9, 0.4), align="center")
         s_w = min(280.0, W * 0.22)
         s_h = s_w * (H / W if W else 0.6)
@@ -208,28 +208,28 @@ def on_draw(_w, cr):
             cr.fill()
         return
 
-    # ---- modo select
+    # ---- select mode
     cr.set_source_rgba(0.03, 0.03, 0.06, 0.45)
     cr.paint()
     done = d.get("done")
     if done:
-        draw_text(cr, W / 2, H * 0.1, "ÁREA DEFINIDA — iniciando…", 22,
+        draw_text(cr, W / 2, H * 0.1, "AREA SET — starting…", 22,
                   (0, 1, 0.4, 0.95), align="center")
         x0, y0, x1, y1 = (done["x0"] * W, done["y0"] * H,
                           done["x1"] * W, done["y1"] * H)
     elif drag["active"]:
-        draw_text(cr, W / 2, H * 0.1, "solte para confirmar a área", 22,
+        draw_text(cr, W / 2, H * 0.1, "release to confirm the area", 22,
                   (1, 1, 1, 0.95), align="center")
         r = norm_rect()
         x0, y0, x1, y1 = r["x0"] * W, r["y0"] * H, r["x1"] * W, r["y1"] * H
     else:
         draw_text(cr, W / 2, H * 0.1,
-                  "SELECIONE A ÁREA — arraste um retângulo na tela com o "
-                  "mouse ou o touchpad",
+                  "SELECT THE AREA — drag a rectangle on the screen with the "
+                  "mouse or the touchpad",
                   22, (1, 1, 1, 0.95), align="center")
         draw_text(cr, W / 2, H * 0.1 + 34,
-                  "essa área da tela passará a ser controlada pelo touchpad "
-                  "inteiro (posição absoluta)",
+                  "this part of the screen will be driven by the whole "
+                  "touchpad (absolute position)",
                   15, (1, 1, 1, 0.7), align="center")
         x0 = y0 = x1 = y1 = -1
     if x1 > x0 and y1 > y0:
@@ -293,7 +293,7 @@ def on_realize(_w):
 screen = Gdk.Screen.get_default()
 if screen is None:
     raise SystemExit(
-        "overlay: sem conexão X (DISPLAY=%r XAUTHORITY=%r)"
+        "overlay: no X connection (DISPLAY=%r XAUTHORITY=%r)"
         % (os.environ.get("DISPLAY"), os.environ.get("XAUTHORITY")))
 visual = screen.get_rgba_visual()
 win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
@@ -306,7 +306,7 @@ win.set_skip_pager_hint(True)
 win.set_keep_above(True)
 win.set_type_hint(Gdk.WindowTypeHint.DOCK)
 win.set_resizable(False)
-# tamanho ANTES do mapa: no XWayland o resize dentro de realize não pega
+# size BEFORE mapping: under XWayland a resize inside realize does not stick
 _mon = Gdk.Display.get_default().get_monitor(0)
 if _mon is not None:
     _g = _mon.get_geometry()

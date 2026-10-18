@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Atualiza: puxa o git (se houver remote) e roda o install.sh.
+# Updates: pulls git (if there is a remote) and runs install.sh.
 set -eu
 SRC="$(cd "$(dirname "$0")" && pwd)"
 cd "$SRC"

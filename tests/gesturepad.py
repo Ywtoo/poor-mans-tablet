@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Pad falso com cenário completo: mira (1 dedo sem botão), desenha (1 dedo +
-BTN_LEFT), double-tap+segurar desenha, pinça amplia a área (2 dedos), pan move
-a área e por último o gesto de saída: 2 dedos parados na lateral direita + um
-3o passando na vertical, que deve DESLIGAR a mesa.
-Uso: python3 gesturepad.py [segundos]; cenário começa 8s após o início."""
+"""Fake pad with a full scenario: aiming (1 finger, no button), drawing (1
+finger + BTN_LEFT), double-tap-and-hold draws, pinch grows the area (2
+fingers), pan moves the area, and last the exit gesture: 2 fingers parked on
+the right side + a 3rd sweeping vertically, which must turn the tablet OFF.
+Usage: python3 gesturepad.py [seconds]; the scenario starts 8s after launch."""
 import math
 import sys
 import time
@@ -12,7 +12,9 @@ from evdev import AbsInfo, UInput, ecodes
 
 secs = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 ui = UInput({
-    ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_RIGHT],
+    ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_RIGHT,
+                    ecodes.BTN_TOOL_FINGER, ecodes.BTN_TOOL_DOUBLETAP,
+                    ecodes.BTN_TOOL_TRIPLETAP],
     ecodes.EV_ABS: [
         (ecodes.ABS_MT_SLOT, AbsInfo(0, 0, 4, 0, 0, 0)),
         (ecodes.ABS_MT_TRACKING_ID, AbsInfo(0, 0, 255, 0, 0, 0)),
@@ -45,12 +47,12 @@ while time.time() - t0 < secs:
         time.sleep(0.1)
         continue
     started = True
-    # 1) mira: 1 dedo sem botão -> sem traço
+    # 1) aim: 1 finger, no button -> no stroke
     frame(0, tid=10, x=400, y=300)
     for i in range(1, 15):
         frame(0, x=400 + i * 60, y=300 + i * 30)
         time.sleep(0.05)
-    # 2) botão pressionado + dedo -> desenha
+    # 2) button held + finger -> draws
     btn(ecodes.BTN_LEFT, True)
     for i in range(15, 25):
         frame(0, x=400 + i * 60, y=300 + i * 30)
@@ -61,7 +63,7 @@ while time.time() - t0 < secs:
         time.sleep(0.05)
     frame(0, tid=-1)
     time.sleep(0.4)
-    # 3) pinça: 2 dedos afastando -> área aumenta
+    # 3) pinch: 2 fingers spreading -> area grows
     frame(0, tid=11, x=1250, y=900)
     frame(1, tid=12, x=1350, y=960)
     for i in range(1, 21):
@@ -71,7 +73,7 @@ while time.time() - t0 < secs:
     frame(0, tid=-1)
     frame(1, tid=-1)
     time.sleep(0.4)
-    # 4) pan: 2 dedos juntos deslizando -> área move
+    # 4) pan: 2 fingers sliding together -> area moves
     frame(0, tid=21, x=1200, y=800)
     frame(1, tid=22, x=1400, y=900)
     for i in range(1, 15):
@@ -81,7 +83,7 @@ while time.time() - t0 < secs:
     frame(0, tid=-1)
     frame(1, tid=-1)
     time.sleep(0.4)
-    # 5) double-tap: 2 toques rápidos e segurar o 2º -> desenha até levantar
+    # 5) double-tap: two quick taps, hold the 2nd -> draws until lifted
     frame(0, tid=30, x=300, y=400)
     time.sleep(0.08)
     frame(0, tid=-1)
@@ -92,7 +94,7 @@ while time.time() - t0 < secs:
         time.sleep(0.05)
     frame(0, tid=-1)
     time.sleep(0.4)
-    # 6) saída: 2 dedos parados na lateral direita + 3o varrendo na vertical
+    # 6) exit: 2 fingers parked on the right side + 3rd sweeping vertically
     frame(0, tid=40, x=2950, y=900)
     frame(1, tid=41, x=3050, y=1300)
     time.sleep(0.1)
@@ -104,5 +106,5 @@ while time.time() - t0 < secs:
     frame(1, tid=-1)
     frame(2, tid=-1)
     time.sleep(0.4)
-    print("cenário completo", flush=True)
+    print("full scenario done", flush=True)
 ui.close()

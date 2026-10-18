@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Touchpad -> drawing tablet launcher (mesa digitalizadora).
+"""Touchpad -> drawing tablet launcher.
 
 Thin entrypoint: everything lives in the `tt` package (src/tt/):
   tt.config            settings, paths, notifications, process bookkeeping
@@ -14,7 +14,6 @@ Thin entrypoint: everything lives in the `tt` package (src/tt/):
   tt.gesture_resize_move_area  3-finger corner-anchor resize/move of the mapped area
   tt.gesture_undo          quick 3-finger tap = Ctrl+Z
   tt.gesture_power_toggle  side band + vertical sweep = on/off
-Legacy monolith backup: touchpad-tablet.old-backup
 
 Commands: run | serve | toggle | status | calibrate | reselect
 Config: ~/.config/touchpad-tablet.json

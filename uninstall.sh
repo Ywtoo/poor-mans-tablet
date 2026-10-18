@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Desinstala o touchpad-tablet lado usuário.
-# ./uninstall.sh           mantém ~/.config/touchpad-tablet.json
-# ./uninstall.sh --purge   apaga a config também
+# Uninstalls touchpad-tablet (user side).
+# ./uninstall.sh           keeps ~/.config/touchpad-tablet.json
+# ./uninstall.sh --purge   deletes the config too
 set -eu
 
 systemctl --user disable --now touchpad-tablet 2>/dev/null || true
@@ -19,11 +19,11 @@ rm -rf "$RUN"
 
 if [ "${1:-}" = "--purge" ]; then
   rm -f "$HOME/.config/touchpad-tablet.json"
-  echo "Removido (config apagada)."
+  echo "Removed (config deleted)."
 else
-  echo "Removido. Config ~/.config/touchpad-tablet.json mantida (use --purge p/ apagar)."
+  echo "Removed. Config ~/.config/touchpad-tablet.json kept (use --purge to delete it)."
 fi
 
-echo "A parte ROOT não é desfeita (precisa de senha): se quiser reverter,"
-echo "  pkexec rm -f /etc/udev/rules.d/99-uinput-tablet.rules && pkexec udevadm control --reload-rules"
-echo "  pkexec gpasswd -d \$USER input   (e faça logout/login)"
+echo "The ROOT part is not undone (it needs a password). To revert it:"
+echo "  pkexec rm -f /etc/udev/rules.d/99-uinput-tablet.rules /etc/modules-load.d/touchpad-tablet.conf && pkexec udevadm control --reload-rules"
+echo "  pkexec gpasswd -d \$USER input   (then log out and back in)"

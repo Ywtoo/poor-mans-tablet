@@ -1,27 +1,27 @@
-# Dependências de runtime do touchpad-tablet.
+# Runtime dependencies of touchpad-tablet.
 #
-# O app roda no Python do SISTEMA: install.sh só copia os arquivos para
-# ~/.local/lib/touchpad-tablet, não cria venv nem empacota nada. Prefira os
-# pacotes da distro (instalam os bindings nativos já compilados):
+# The app runs on the SYSTEM Python: install.sh only copies the files into
+# ~/.local/lib/touchpad-tablet, it creates no venv and packages nothing. Prefer
+# your distro's packages (they ship the already-compiled native bindings):
 #
 #   Fedora/Nobara:  sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
 #   Debian/Ubuntu:  sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 libnotify-bin
 #   Arch:           sudo pacman -S python-evdev python-xlib python-gobject gtk3 libnotify
 #
-# (gtk3 não é opcional: é de lá os typelibs Gtk-3.0/Gdk-3.0/GdkX11-3.0 que a
-#  sobreposição pede. Em Fedora o nome do PyGObject é python3-gobject — o antigo
-#  "pygobject3" não existe mais.)
+# (gtk3 is not optional: the Gtk-3.0/Gdk-3.0/GdkX11-3.0 typelibs the overlay
+#  asks for come from it. On Fedora the PyGObject package is python3-gobject —
+#  the old name "pygobject3" is gone.)
 #
-# Via pip (só se não houver pacote da distro; PyGObject exige headers de
-# gobject-introspection no sistema para compilar):
+# Via pip (only if your distro has no packages; PyGObject from pip needs the
+# gobject-introspection headers installed to build):
 
-# Lê os events do pad/teclado (evdev) e cria os devices uinput. Obrigatória.
+# Reads the pad/keyboard events (evdev) and creates the uinput devices. Required.
 evdev>=1.6
 
-# screen_size(): resolução real da tela para o mapeamento absoluto. Sem ela o
-# código assume 1920x1080 e o ponteiro fica desalinhado em qualquer outra tela.
+# screen_size(): the real screen resolution for the absolute mapping. Without it
+# the code assumes 1920x1080 and the pointer lands misaligned on any other screen.
 python-xlib>=0.31
 
-# gi + GTK3: serviço residente (atalho/D-Bus) e a sobreposição azul da área.
-# Sem isso `touchpad-tablet run` não sobe (o atalho para de funcionar).
+# gi + GTK3: the resident service (hotkey + D-Bus) and the blue area overlay.
+# Without it `touchpad-tablet run` does not start (the shortcut stops working).
 PyGObject>=3.42

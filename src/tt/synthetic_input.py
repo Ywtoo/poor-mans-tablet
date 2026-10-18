@@ -72,7 +72,7 @@ def _natural_scroll(device_name=None):
         value = read()
         if value is not None:
             return value, source
-    return True, "padrão"
+    return True, "default"
 
 
 class SyntheticInput:
@@ -80,8 +80,8 @@ class SyntheticInput:
 
     def __init__(self, pad_name=None):
         self.natural, source = _natural_scroll(pad_name)
-        print(f"scroll: {'natural' if self.natural else 'invertido'} "
-              f"(configuração do sistema: {source}; "
+        print(f"scroll: {'natural' if self.natural else 'inverted'} "
+              f"(system setting from {source}; "
               f"pad={pad_name or '?'})", flush=True)
         scroll_caps = {ecodes.EV_REL: [
             (ecodes.REL_WHEEL, AbsInfo(0, -20, 20, 0, 0, 1)),

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Pad falso estilo ELAN para testes E2E (sem tocar no touchpad real).
+"""ELAN-like fake pad for end-to-end tests (leaves the real touchpad alone).
 
-Uso: python3 fakepad.py [segundos]
-Cria "elan touchpad fake" e repete um stroke a cada 10s (30 pontos,
-força fraca nos 10 primeiros — hoje a força é ignorada, o daemon só
-liga/desliga o traço em encostar/levantar), mantendo o pad vivo até [segundos].
+Usage: python3 fakepad.py [seconds]
+Creates "elan touchpad fake" and repeats one stroke every 10s (30 points,
+light pressure for the first 10 — pressure is ignored today, the daemon only
+turns the stroke on and off on touch/lift), keeping the pad alive for [seconds].
 """
 import sys
 import time
@@ -13,13 +13,17 @@ from evdev import AbsInfo, UInput, ecodes
 
 secs = int(sys.argv[1]) if len(sys.argv) > 1 else 30
 
-ui = UInput({ecodes.EV_ABS: [
-    (ecodes.ABS_MT_SLOT, AbsInfo(0, 0, 4, 0, 0, 0)),
-    (ecodes.ABS_MT_TRACKING_ID, AbsInfo(0, 0, 255, 0, 0, 0)),
-    (ecodes.ABS_MT_POSITION_X, AbsInfo(0, 0, 3209, 0, 0, 31)),
-    (ecodes.ABS_MT_POSITION_Y, AbsInfo(0, 0, 2097, 0, 0, 31)),
-    (ecodes.ABS_MT_PRESSURE, AbsInfo(0, 0, 255, 0, 0, 0)),
-]}, name="elan touchpad fake")
+ui = UInput({
+    ecodes.EV_KEY: [ecodes.BTN_TOOL_FINGER, ecodes.BTN_TOOL_DOUBLETAP,
+                    ecodes.BTN_TOOL_TRIPLETAP],
+    ecodes.EV_ABS: [
+        (ecodes.ABS_MT_SLOT, AbsInfo(0, 0, 4, 0, 0, 0)),
+        (ecodes.ABS_MT_TRACKING_ID, AbsInfo(0, 0, 255, 0, 0, 0)),
+        (ecodes.ABS_MT_POSITION_X, AbsInfo(0, 0, 3209, 0, 0, 31)),
+        (ecodes.ABS_MT_POSITION_Y, AbsInfo(0, 0, 2097, 0, 0, 31)),
+        (ecodes.ABS_MT_PRESSURE, AbsInfo(0, 0, 255, 0, 0, 0)),
+    ],
+}, name="elan touchpad fake")
 
 
 def w(code, val):

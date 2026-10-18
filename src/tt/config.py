@@ -95,7 +95,7 @@ def refresh_display_env():
             del os.environ["XAUTHORITY"]
 
 
-def notify(msg, title="Mesa digitalizadora", timeout=2000):
+def notify(msg, title="Drawing tablet", timeout=2000):
     from shutil import which
     if not which("notify-send"):
         return

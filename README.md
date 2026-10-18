@@ -198,7 +198,6 @@ with the 3-finger gesture (the overlay's interactive phase is still in
 src/touchpad-tablet          thin launcher (finds the tt/ package, calls
                              tt.tablet_daemon.main)
 src/tt/*.py                  modules (list above)
-src/touchpad-tablet.old-backup  the old monolith (backup, unused)
 src/calib_overlay.py         GTK3/X11 overlay (shows the active area; Wayland only)
 tests/test_gesture_scroll.py real tests (no hardware)
 tests/gesturepad.py          fake pad with a full scenario, for manual E2E

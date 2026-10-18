@@ -198,7 +198,6 @@ nada mais escreve `mode: "select"`).
 src/touchpad-tablet          launcher fino (acha o pacote tt/ e chama
                              tt.tablet_daemon.main)
 src/tt/*.py                  módulos (lista acima)
-src/touchpad-tablet.old-backup  monolito antigo (backup, não é usado)
 src/calib_overlay.py         sobreposição GTK3/X11 (guia da área ativa; só Wayland)
 tests/test_gesture_scroll.py testes de verdade (sem hardware)
 tests/gesturepad.py          pad falso com cenário completo p/ E2E manual

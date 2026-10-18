@@ -58,8 +58,15 @@ def _looks_like_pad(device):
             and _span(device, ecodes.ABS_MT_POSITION_Y) > 0)
 
 
-def _mt_devices():
-    """Open every evdev node that looks like a touchpad."""
+def _has_mt(device):
+    """Two-dimensional multitouch, whatever it is attached to."""
+    from evdev import ecodes
+    return (_span(device, ecodes.ABS_MT_POSITION_X) > 0
+            and _span(device, ecodes.ABS_MT_POSITION_Y) > 0)
+
+
+def _open_nodes(keep):
+    """Open every evdev node `keep` accepts; the rest are closed again."""
     from evdev import InputDevice, list_devices
     found = []
     for path in list_devices():
@@ -68,10 +75,10 @@ def _mt_devices():
         except OSError:
             continue
         try:
-            keep = _looks_like_pad(device)
+            take = keep(device)
         except (OSError, KeyError):
-            keep = False
-        if keep:
+            take = False
+        if take:
             found.append(device)
         else:
             device.close()
@@ -81,21 +88,24 @@ def _mt_devices():
 def find_pad(name_hint=None):
     """The touchpad's evdev node.
 
-    `name_hint` (config `deviceName`) pins it by a substring of the name. With
-    no hint — or a hint that matches nothing here — the pad is detected from
-    its capabilities, so a machine without an ELAN touchpad works without
-    anyone editing the config.
+    `name_hint` (config `deviceName`) pins it by a substring of the name and
+    only requires multitouch, so it also reaches odd nodes — the fake pads in
+    tests/ are one. With no hint, or a hint matching nothing here, the pad is
+    detected from its capabilities, so a machine without an ELAN touchpad works
+    without anyone editing the config.
     """
-    devices = _mt_devices()
-    if not devices:
-        return None
+    nodes = _open_nodes(_has_mt)
     picked = None
-    if name_hint:
-        hint = name_hint.lower()
-        picked = next((d for d in devices if hint in d.name.lower()), None)
+    hint = (name_hint or "").lower()
+    if hint:
+        picked = next((d for d in nodes
+                       if hint in d.name.lower()
+                       and "virtual" not in d.name.lower()), None)
     if picked is None:
-        picked = max(devices, key=_name_rank)
-    for device in devices:
+        pads = [d for d in nodes if _looks_like_pad(d)]
+        if pads:
+            picked = max(pads, key=_name_rank)
+    for device in nodes:
         if device is not picked:
             device.close()
     return picked

@@ -359,6 +359,13 @@ class PadDetection(unittest.TestCase):
         self.assertGreater(rank(StubNode("ELAN SMBus")),
                            rank(StubNode("ACME Generic Device")))
 
+    def test_a_name_hint_reaches_nodes_without_finger_tools(self):
+        """The fake pads in tests/ only write ABS_MT_*; deviceName has to find
+        them even though auto-detection would (correctly) skip them."""
+        node = StubNode("elan touchpad fake", keys=())
+        self.assertTrue(device_detection._has_mt(node))
+        self.assertFalse(device_detection._looks_like_pad(node))
+
 
 class NaturalScrollFollowsTheSystem(unittest.TestCase):
     """The wheel direction must be what the desktop was set to, for the pad in
