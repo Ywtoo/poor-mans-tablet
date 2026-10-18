@@ -137,9 +137,14 @@ def rounded_rect(cr, x, y, w, h, r):
     cr.close_path()
 
 
-def draw_text(cr, x, y, text, size, rgba, align="left"):
+def draw_text(cr, x, y, text, size, rgba, align="left", max_width=None):
     cr.select_font_face("sans-serif", 0, 0)
     cr.set_font_size(size)
+    if max_width:
+        # a long line drawn centered runs off both edges; shrink it to fit instead
+        width = cr.text_extents(text).width
+        if width > max_width:
+            cr.set_font_size(size * max_width / width)
     ext = cr.text_extents(text)
     ox = x - (ext.width / 2 if align == "center" else 0)
     oy = y - (ext.height / 2 if align == "center" else 0)
@@ -176,14 +181,16 @@ def on_draw(_w, cr):
         cr.set_source_rgba(0, 0.9, 0.9, 0.45)
         cr.rectangle(ax0 + 1, ay0 + 1, ax1 - ax0 - 2, ay1 - ay0 - 2)
         cr.stroke()
-        draw_text(cr, W / 2, 22,
-                  "tablet on · 1 finger moves the pointer (pad buttons = click-drag) · "
-                  "draw: 2 quick taps or SHIFT · eraser: 1 still + other 2 taps "
-                  "(mode) or drag with the right button · 2 fingers: scroll · "
-                  "spread/pinch: zoom · 3 fingers: 1 in a corner "
-                  "+ 2 moving = resize/move area · 3 quick taps: undo · "
-                  "2 on a side + 3rd vertical: off",
-                  11, (0, 0.9, 0.9, 0.4), align="center")
+        for i, line in enumerate((
+            "tablet on · 1 finger moves the pointer, the pad buttons click-drag",
+            "draw: 2 quick taps (hold the finger down) or SHIFT · CapsLock too",
+            "eraser: drag with the right button · 1 still + 2 taps = eraser mode",
+            "2 fingers: scroll · spread/pinch: zoom · 3 quick taps: undo",
+            "3 fingers, 1 parked in a corner: resize/move the area",
+            "2 on one side + the 3rd sweeping: off · 4 fingers: emergency off",
+        )):
+            draw_text(cr, W / 2, 16 + i * 14, line, 11, (0, 0.9, 0.9, 0.4),
+                      align="center", max_width=W * 0.94)
         s_w = min(280.0, W * 0.22)
         s_h = s_w * (H / W if W else 0.6)
         px, py = W - s_w - 24, H - s_h - 24

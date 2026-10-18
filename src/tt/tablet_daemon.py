@@ -42,27 +42,20 @@ def spawn_serve():
     return True
 
 
-ON_TEXT = ("ON — 1 finger moves the pointer; the pad buttons click-drag with it. "
-          "Draw: two quick taps (keep finger down) or SHIFT held (CapsLock works "
-          "too). Eraser MODE: one finger stays still + the other taps twice "
-          "quickly; momentary: hold right pad button while dragging. "
-          "2 fingers: scroll the page · spread/pinch: zoom (Ctrl+wheel) · "
-          "3 fingers: one parked in a pad corner (anchor) + the other two "
-          "move apart/together to resize and slide the mapped area · quick "
-          "3-finger tap: undo (Ctrl+Z) · 2 fingers on one side + 3rd sweeping "
-          "vertically: turn off · 4 fingers: emergency exit.")
+ON_TEXT = ("ON — draw with two quick taps (keep the finger down) "
+           "· off: Ctrl+Alt+Shift+T, or 4 fingers")
 
 
 def toggle():
     pid = running_pid()
     if pid:
         os.kill(pid, signal.SIGTERM)
-        notify("OFF — normal touchpad. Two fingers parked on one side + the "
-               "3rd sweeping vertically turns it back on.")
+        notify("OFF — normal touchpad. Back on: Ctrl+Alt+Shift+T or the "
+               "3-finger sweep.")
         return
     cfg = load_cfg()
     if spawn_serve():
-        notify(ON_TEXT, timeout=5000)
+        notify(ON_TEXT, timeout=3000)
 
 
 def recalibrate():
@@ -273,7 +266,7 @@ def serve():
                         if power_toggle_fires(pts, x_axis, y_axis, now):
                             print("3 fingers: side+swipe -> toggle fired",
                                   flush=True)
-                            notify("OFF — 2 fingers on one side + vertical sweep")
+                            notify("OFF — normal touchpad")
                             stop["flag"] = True
                         elif (power_toggle_pending(pts, x_axis, y_axis, now)
                               or undo.is_pending()):
