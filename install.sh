@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs touchpad-tablet (user side). Root once: pkexec ./root_setup.sh
+# Installs poor-mans-tablet (user side). Root once: pkexec ./root_setup.sh
 set -eu
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
@@ -16,26 +16,26 @@ python3 -c "import gi; gi.require_version('Gtk','3.0')" 2>/dev/null || missing+=
 [ -n "$missing" ] && echo "WARNING: missing:$missing — mapping may fall back to 1920x1080 and the 'run' service (hotkey + overlay) will not start." >&2
 command -v notify-send >/dev/null || echo "WARNING: notify-send missing (libnotify) — you will not see any on/off message." >&2
 
-mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/touchpad-tablet" "$HOME/.config/systemd/user"
-install -m 755 "$SRC/src/touchpad-tablet" "$HOME/.local/bin/touchpad-tablet"
-install -m 755 "$SRC/src/calib_overlay.py" "$HOME/.local/lib/touchpad-tablet/calib_overlay.py"
-rm -rf "$HOME/.local/lib/touchpad-tablet/tt"
-cp -r "$SRC/src/tt" "$HOME/.local/lib/touchpad-tablet/tt"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/poor-mans-tablet" "$HOME/.config/systemd/user"
+install -m 755 "$SRC/src/poor-mans-tablet" "$HOME/.local/bin/poor-mans-tablet"
+install -m 755 "$SRC/src/calib_overlay.py" "$HOME/.local/lib/poor-mans-tablet/calib_overlay.py"
+rm -rf "$HOME/.local/lib/poor-mans-tablet/tt"
+cp -r "$SRC/src/tt" "$HOME/.local/lib/poor-mans-tablet/tt"
 
 # `sg input` is the bridge while the user has not logged out/in again after the
 # usermod. The binary path differs across distros, so resolve it instead of
 # hardcoding /usr/bin/sg.
 SG="$(command -v sg || true)"
 if [ -n "$SG" ]; then
-  EXEC_START="$SG input -c \"%h/.local/bin/touchpad-tablet run\""
+  EXEC_START="$SG input -c \"%h/.local/bin/poor-mans-tablet run\""
 else
   echo "WARNING: 'sg' (shadow-utils) not found; the service starts the binary directly and only works once the input group is active in your login." >&2
-  EXEC_START="%h/.local/bin/touchpad-tablet run"
+  EXEC_START="%h/.local/bin/poor-mans-tablet run"
 fi
 
-cat > "$HOME/.config/systemd/user/touchpad-tablet.service" <<EOF
+cat > "$HOME/.config/systemd/user/poor-mans-tablet.service" <<EOF
 [Unit]
-Description=Touchpad tablet (drawing tablet) hotkey daemon
+Description=Poor Man's Tablet (touchpad as drawing tablet) hotkey daemon
 PartOf=graphical-session.target
 After=graphical-session.target
 
@@ -50,10 +50,10 @@ WantedBy=default.target
 EOF
 
 systemctl --user daemon-reload
-systemctl --user enable --now touchpad-tablet
+systemctl --user enable --now poor-mans-tablet
 
 if ! id -nG "$USER" | grep -qw input; then
   echo "WARNING: run 'pkexec ./root_setup.sh' once and log out/in (input group)."
 fi
 
-echo "Installed. Shortcut: Ctrl+Alt+Shift+T  |  reset area: touchpad-tablet calibrate"
+echo "Installed. Shortcut: Ctrl+Alt+Shift+T  |  reset area: poor-mans-tablet calibrate"

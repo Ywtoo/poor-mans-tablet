@@ -3,7 +3,7 @@
 session and on Wayland through XWayland) — a visual guide only,
 never an input target of its own in tablet mode.
 
-Modes (state read from $XDG_RUNTIME_DIR/touchpad-tablet/calib.json):
+Modes (state read from $XDG_RUNTIME_DIR/poor-mans-tablet/calib.json):
   select — translucent background; drag a rectangle on the SCREEN with the
            mouse to define the area; on release the rectangle is written "done".
   tablet — cyan border + help text + a minimap in the corner with the live
@@ -18,7 +18,7 @@ import math
 import os
 from pathlib import Path
 
-RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "touchpad-tablet"
+RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "poor-mans-tablet"
 CALIB_FILE = RUN_DIR / "calib.json"
 
 xa = os.environ.get("XAUTHORITY")

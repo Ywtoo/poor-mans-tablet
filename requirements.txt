@@ -1,7 +1,7 @@
-# Runtime dependencies of touchpad-tablet.
+# Runtime dependencies of poor-mans-tablet.
 #
 # The app runs on the SYSTEM Python: install.sh only copies the files into
-# ~/.local/lib/touchpad-tablet, it creates no venv and packages nothing. Prefer
+# ~/.local/lib/poor-mans-tablet, it creates no venv and packages nothing. Prefer
 # your distro's packages (they ship the already-compiled native bindings):
 #
 #   Fedora/Nobara:  sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
@@ -23,5 +23,5 @@ evdev>=1.6
 python-xlib>=0.31
 
 # gi + GTK3: the resident service (hotkey + D-Bus) and the blue area overlay.
-# Without it `touchpad-tablet run` does not start (the shortcut stops working).
+# Without it `poor-mans-tablet run` does not start (the shortcut stops working).
 PyGObject>=3.42

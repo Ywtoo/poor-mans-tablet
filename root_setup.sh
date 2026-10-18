@@ -13,7 +13,7 @@ if [ ! -e /sys/module/uinput ]; then
   }
 fi
 if [ -d /etc/modules-load.d ]; then
-  printf 'uinput\n' > /etc/modules-load.d/touchpad-tablet.conf
+  printf 'uinput\n' > /etc/modules-load.d/poor-mans-tablet.conf
 else
   echo "WARNING: no /etc/modules-load.d; run 'modprobe uinput' at boot yourself." >&2
 fi

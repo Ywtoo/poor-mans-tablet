@@ -7,14 +7,14 @@ import sys
 import time
 from pathlib import Path
 
-CFG_PATH = Path.home() / ".config" / "touchpad-tablet.json"
-RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", f"/tmp/ts-{os.getuid()}")) / "touchpad-tablet"
+CFG_PATH = Path.home() / ".config" / "poor-mans-tablet.json"
+RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", f"/tmp/ts-{os.getuid()}")) / "poor-mans-tablet"
 PID_FILE = RUN_DIR / "tablet.pid"
 CALIB_FILE = RUN_DIR / "calib.json"
 LOG_FILE = RUN_DIR / "daemon.log"
 OVERLAY = Path(__file__).resolve().parent.parent / "calib_overlay.py"
 
-APP_ID = "dev.gabriel.touchpadtablet"
+APP_ID = "dev.gabriel.poormans"
 DEBUG = bool(os.environ.get("TT_DEBUG"))
 
 DEFAULT_CFG = {

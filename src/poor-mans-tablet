@@ -16,13 +16,13 @@ Thin entrypoint: everything lives in the `tt` package (src/tt/):
   tt.gesture_power_toggle  side band + vertical sweep = on/off
 
 Commands: run | serve | toggle | status | calibrate | reselect
-Config: ~/.config/touchpad-tablet.json
+Config: ~/.config/poor-mans-tablet.json
 """
 import os
 import sys
 
 _here = os.path.dirname(os.path.abspath(__file__))
-for _cand in (_here, os.path.expanduser("~/.local/lib/touchpad-tablet")):
+for _cand in (_here, os.path.expanduser("~/.local/lib/poor-mans-tablet")):
     if os.path.isdir(os.path.join(_cand, "tt")):
         if _cand not in sys.path:
             sys.path.insert(0, _cand)

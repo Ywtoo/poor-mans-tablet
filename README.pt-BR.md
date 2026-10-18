@@ -1,11 +1,15 @@
-# touchpad-tablet — versão em português
+# poor-mans-tablet — versão em português
 
 Versão em inglês (para publicação): [README.md](README.md)
 
-Transforma o touchpad do notebook em **mesa digitalizadora**: um atalho liga, e o
-pad inteiro mapeia um retângulo da tela com **posição absoluta**, apresentado ao
-sistema como um ponteiro com botões de mouse. Desenhar, apagar, rolar, dar zoom de
-pinça e desfazer sem tirar a mão do pad.
+Uma Wacom de pobre, feita com o touchpad que você já tem. Um atalho liga e o
+touchpad do notebook vira **mesa digitalizadora**: o pad inteiro mapeia um
+retângulo da tela com **posição absoluta**, apresentado ao sistema como um
+ponteiro com botões de mouse. Desenhar, apagar, rolar, dar zoom de pinça e
+desfazer sem tirar a mão do pad.
+
+*Sem qualquer vínculo ou endosso da Wacom. Wacom é marca registrada da Wacom
+Co., Ltd. — aqui o nome é sobre a ideia, não sobre a marca.*
 
 É um daemon de userspace — sem módulo de kernel, sem patch no compositor, sem
 fork do libinput. Suas configurações de `deviceName`/`NaturalScroll` são
@@ -14,11 +18,11 @@ respeitadas.
 ## Como usar
 
 - `Ctrl+Alt+Shift+T` liga/desliga (daemon residente lê os teclados via evdev;
-  também há D-Bus `dev.gabriel.touchpadtablet` → `Toggle` se preferir atalho do
+  também há D-Bus `dev.gabriel.poormans` → `Toggle` se preferir atalho do
   sistema).
 - `Ctrl+Alt+Shift+R` reseta a área mapeada (volta ao tamanho máximo).
 - Não existe "arrastar retângulo" para escolher a área: ela vem de
-  `~/.config/touchpad-tablet.json` e se ajusta **pelo gesto de 3 dedos com
+  `~/.config/poor-mans-tablet.json` e se ajusta **pelo gesto de 3 dedos com
   âncora no canto** do pad (tamanho e posição, proporção física do pad travada).
 - Com a mesa ON o touchpad físico para de responder: o daemon segura o pad em
   modo exclusivo (`EVIOCGRAB`) para o libinput não brigar com os gestos.
@@ -103,8 +107,8 @@ e libera `/dev/uinput`. O grupo só vale no próximo login — até lá o `insta
 liga o serviço por `sg input`, então funciona imediatamente. O `install.sh` avisa
 qual dependência falta em vez de instalar pela metade.
 
-Depois: `touchpad-tablet toggle`, ou `Ctrl+Alt+Shift+T` com o serviço de usuário
-rodando (`systemctl --user status touchpad-tablet`).
+Depois: `poor-mans-tablet toggle`, ou `Ctrl+Alt+Shift+T` com o serviço de usuário
+rodando (`systemctl --user status poor-mans-tablet`).
 
 Para remover: `./uninstall.sh` (`--purge` apaga a config também). Ele de propósito
 não desfaz a parte root — imprime como desfazer.
@@ -126,15 +130,15 @@ até 2,5 s), dispara.
 
 A saída são três dispositivos virtuais uinput:
 
-- **`Touchpad-Tablet-Virtual`** — o ponteiro absoluto: `ABS_X/Y` (0..32767,
+- **`PoorMans-Tablet-Virtual`** — o ponteiro absoluto: `ABS_X/Y` (0..32767,
   `resolution=160`) + `BTN_LEFT/BTN_RIGHT/BTN_MIDDLE`. Desenhar é mover com
   `BTN_LEFT` pressionado; apagar momentâneo é mover com `BTN_RIGHT`. **Não** usa
   mais as ferramentas de caneta (`BTN_TOOL_PEN/RUBBER/MOUSE`,
   `ABS_PRESSURE/DISTANCE`): sair e re-entrar em proximidade dessas ferramentas
   era o que fazia o KWin apagar o cursor visível no meio do traço.
-- **`Touchpad-Tablet-Scroll`** — só `REL_WHEEL`/`REL_HWHEEL` (+`_HI_RES`, 120
+- **`PoorMans-Tablet-Scroll`** — só `REL_WHEEL`/`REL_HWHEEL` (+`_HI_RES`, 120
   unidades por clique) para rolagem e para a pinça.
-- **`Touchpad-Tablet-Keys`** — um teclado que aperta Ctrl+Z no toque de 3 dedos e
+- **`PoorMans-Tablet-Keys`** — um teclado que aperta Ctrl+Z no toque de 3 dedos e
   segura o **Ctrl** durante a pinça.
 
 Tudo dispositivo virtual: nada é injetado em processo de outro app.
@@ -212,10 +216,10 @@ compositor real.
 ## CLI
 
 ```
-touchpad-tablet toggle       # liga/desliga (ou o atalho)
-touchpad-tablet status
-touchpad-tablet calibrate    # desliga e volta a área pro tamanho máximo (ajuste depois com 3 dedos)
-touchpad-tablet reselect     # idem, mas já religa a mesa
+poor-mans-tablet toggle       # liga/desliga (ou o atalho)
+poor-mans-tablet status
+poor-mans-tablet calibrate    # desliga e volta a área pro tamanho máximo (ajuste depois com 3 dedos)
+poor-mans-tablet reselect     # idem, mas já religa a mesa
 ```
 
 Não existe mais "selecionar área arrastando" — a área só se ajusta pelo gesto de
@@ -225,7 +229,7 @@ desligada, igual a `systemctl is-active`.
 
 ## Scripts
 
-- `install.sh` — instala/atualiza os arquivos e o serviço `touchpad-tablet.service`
+- `install.sh` — instala/atualiza os arquivos e o serviço `poor-mans-tablet.service`
 - `update.sh` — `git pull` (se houver remote) + `install.sh`
 - `uninstall.sh` — remove serviço e binários (use `--purge` p/ apagar a config)
 - `root_setup.sh` — parte root, roda uma vez
@@ -233,7 +237,7 @@ desligada, igual a `systemctl is-active`.
 ## Estrutura
 
 ```
-src/touchpad-tablet          launcher fino (acha o pacote tt/ e chama
+src/poor-mans-tablet          launcher fino (acha o pacote tt/ e chama
                              tt.tablet_daemon.main)
 src/tt/*.py                  módulos (lista acima)
 src/calib_overlay.py         guia GTK3/X11 da área ativa
@@ -247,15 +251,15 @@ requirements.txt             dependências de Python
 docs/ARQUITETURA.md          notas de arquitetura (português)
 ```
 
-Instalado: `~/.local/lib/touchpad-tablet/{tt/, calib_overlay.py}` +
-shim `~/.local/bin/touchpad-tablet`.
+Instalado: `~/.local/lib/poor-mans-tablet/{tt/, calib_overlay.py}` +
+shim `~/.local/bin/poor-mans-tablet`.
 
 ## Notas
 
 - Sem logout/login, o daemon usa `sg input` como ponte de permissão.
 - Shift segurado é lido pelo próprio serve (teclados abertos em modo leitura);
   CapsLock via `/sys/class/leds/input*::capslock/brightness`.
-- Logs do daemon: `$XDG_RUNTIME_DIR/touchpad-tablet/daemon.log` (e
+- Logs do daemon: `$XDG_RUNTIME_DIR/poor-mans-tablet/daemon.log` (e
   `overlay.log`). `TT_DEBUG=1` liga o despejo de eventos crus.
 - `install.sh` **copia** `src/tt` para `~/.local/lib` — mudar o repo sem rodar
   `install.sh` de novo não muda nada no app que está rodando.

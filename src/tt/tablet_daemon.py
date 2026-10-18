@@ -311,8 +311,8 @@ def serve():
 
 # ---------------------------------------------------------------- watcher loops
 DBUS_SERVICE = APP_ID
-DBUS_PATH = "/dev/gabriel/touchpadtablet"
-DBUS_IFACE = "dev.gabriel.TouchpadTablet"
+DBUS_PATH = "/dev/gabriel/poormans"
+DBUS_IFACE = "dev.gabriel.PoorMans"
 
 NODE_XML = f"""
 <node>

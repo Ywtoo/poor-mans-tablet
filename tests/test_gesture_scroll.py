@@ -343,7 +343,7 @@ class PadDetection(unittest.TestCase):
         cases = {
             "touchscreen": StubNode("ELAN Touchscreen", keys=FINGERS),
             "keyboard": StubNode("AT Translated Set 2 keyboard"),
-            "own virtual node": StubNode("Touchpad-Tablet-Virtual",
+            "own virtual node": StubNode("PoorMans-Tablet-Virtual",
                                          keys=FINGERS),
             "no MT axes": StubNode("Elan Unknown", keys=FINGERS, mt=False),
             "MT without finger tools": StubNode("Elan Weird", keys=()),
@@ -386,7 +386,7 @@ class NaturalScrollFollowsTheSystem(unittest.TestCase):
                     os.environ["XDG_CONFIG_HOME"] = saved
 
     def test_each_device_gets_its_own_setting(self):
-        text = ("[Libinput][1][1][Touchpad-Tablet-Virtual]\nNaturalScroll=true\n"
+        text = ("[Libinput][1][1][PoorMans-Tablet-Virtual]\nNaturalScroll=true\n"
                 "[Libinput][1267][228][Elan Touchpad]\nNaturalScroll=false\n"
                 "[Libinput][1165][4129][ITE Tech Device(1)]\nNaturalScroll=true\n")
         self.assertIs(self.kde(text, "ELAN Touchpad"), False)
@@ -394,7 +394,7 @@ class NaturalScrollFollowsTheSystem(unittest.TestCase):
 
     def test_our_own_virtual_device_never_decides(self):
         """KDE writes a section for the uinput node we create; it has no say."""
-        text = ("[Libinput][1][1][Touchpad-Tablet-Virtual]\nNaturalScroll=true\n"
+        text = ("[Libinput][1][1][PoorMans-Tablet-Virtual]\nNaturalScroll=true\n"
                 "[Libinput][1739][32980][Synaptics Thing]\nNaturalScroll=false\n")
         self.assertIs(self.kde(text, "a pad not in the file"), False)
 

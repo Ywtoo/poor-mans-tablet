@@ -1,9 +1,14 @@
-# touchpad-tablet
+# poor-mans-tablet
 
-Turn your Linux laptop's touchpad into a **drawing tablet**: one hotkey, and the
-pad maps a rectangle of the screen with **absolute positioning**, presented to
-the system as a pointer with mouse buttons. Draw, erase, scroll, pinch-zoom and
-undo without lifting your hands from the pad.
+A poor man's Wacom, made of the touchpad you already have. One hotkey turns a
+Linux laptop's touchpad into a **drawing tablet**: the pad maps a rectangle of
+the screen with **absolute positioning**, presented to the system as a pointer
+with mouse buttons. Draw, erase, scroll, pinch-zoom and undo without lifting
+your hands from the pad.
+
+*Not affiliated with or endorsed by Wacom. Wacom is a trademark of Wacom Co.,
+Ltd. — this is software only, and the name of the project is about the idea, not
+the brand.*
 
 Portuguese version: [README.pt-BR.md](README.pt-BR.md) · architecture notes:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
@@ -14,11 +19,11 @@ libinput. Your existing `deviceName`/`NaturalScroll` settings are respected.
 ## How to use
 
 - `Ctrl+Alt+Shift+T` turns the tablet on/off (a resident daemon reads the
-  keyboards through evdev; there is also D-Bus `dev.gabriel.touchpadtablet` →
+  keyboards through evdev; there is also D-Bus `dev.gabriel.poormans` →
   `Toggle` if you prefer a system shortcut).
 - `Ctrl+Alt+Shift+R` resets the mapped area to full size.
 - There is no "drag a rectangle to pick the area": the area comes from
-  `~/.config/touchpad-tablet.json` and is adjusted **with the 3-finger gesture
+  `~/.config/poor-mans-tablet.json` and is adjusted **with the 3-finger gesture
   (anchor in a pad corner)** — size and position, with the pad's physical aspect
   ratio locked.
 - While the tablet is ON the physical touchpad stops responding: the daemon
@@ -108,8 +113,8 @@ until then `install.sh` wires the service through `sg input` so it works
 immediately. `install.sh` warns about whichever dependency is missing instead of
 half-installing.
 
-Then: `touchpad-tablet toggle`, or `Ctrl+Alt+Shift+T` once the user service is
-running (`systemctl --user status touchpad-tablet`).
+Then: `poor-mans-tablet toggle`, or `Ctrl+Alt+Shift+T` once the user service is
+running (`systemctl --user status poor-mans-tablet`).
 
 To remove it: `./uninstall.sh` (`--purge` also deletes the config). It leaves
 the root side alone on purpose and prints how to undo it.
@@ -130,15 +135,15 @@ from where it landed (within 2.5 s), it fires.
 
 Output is three virtual uinput devices:
 
-- **`Touchpad-Tablet-Virtual`** — the absolute pointer: `ABS_X/Y` (range 0..32767,
+- **`PoorMans-Tablet-Virtual`** — the absolute pointer: `ABS_X/Y` (range 0..32767,
   `resolution=160`) + `BTN_LEFT/BTN_RIGHT/BTN_MIDDLE`. Drawing is moving with
   `BTN_LEFT` held; momentary erasing is moving with `BTN_RIGHT` held. It does
   **not** use the pen tools (`BTN_TOOL_PEN/RUBBER/MOUSE`, `ABS_PRESSURE/DISTANCE`)
   any more: leaving and re-entering proximity with those tools is what made KWin
   blank the visible cursor mid-stroke.
-- **`Touchpad-Tablet-Scroll`** — only `REL_WHEEL`/`REL_HWHEEL` (+`_HI_RES`,
+- **`PoorMans-Tablet-Scroll`** — only `REL_WHEEL`/`REL_HWHEEL` (+`_HI_RES`,
   120 units per detent) for scrolling and for the pinch.
-- **`Touchpad-Tablet-Keys`** — a keyboard that presses Ctrl+Z for the undo tap
+- **`PoorMans-Tablet-Keys`** — a keyboard that presses Ctrl+Z for the undo tap
   and holds **Ctrl** for the pinch.
 
 Everything is a virtual device: nothing is injected into another process.
@@ -215,10 +220,10 @@ compositor.
 ## CLI
 
 ```
-touchpad-tablet toggle       # on/off (or the shortcut)
-touchpad-tablet status
-touchpad-tablet calibrate    # turns off and restores the area to full size (then adjust with 3 fingers)
-touchpad-tablet reselect     # same, but turns the tablet back on
+poor-mans-tablet toggle       # on/off (or the shortcut)
+poor-mans-tablet status
+poor-mans-tablet calibrate    # turns off and restores the area to full size (then adjust with 3 fingers)
+poor-mans-tablet reselect     # same, but turns the tablet back on
 ```
 
 There is no "select the area by dragging" any more — the area is only adjusted
@@ -228,7 +233,7 @@ the tablet is off, the way `systemctl is-active` does.
 
 ## Scripts
 
-- `install.sh` — installs/updates the files and the `touchpad-tablet.service` user service
+- `install.sh` — installs/updates the files and the `poor-mans-tablet.service` user service
 - `update.sh` — `git pull` (if there is a remote) + `install.sh`
 - `uninstall.sh` — removes the service and the binaries (`--purge` also the config)
 - `root_setup.sh` — the root part, run once
@@ -236,7 +241,7 @@ the tablet is off, the way `systemctl is-active` does.
 ## Layout
 
 ```
-src/touchpad-tablet          thin launcher (finds the tt/ package, calls
+src/poor-mans-tablet          thin launcher (finds the tt/ package, calls
                              tt.tablet_daemon.main)
 src/tt/*.py                  modules (list above)
 src/calib_overlay.py         GTK3/X11 overlay (the blue area guide)
@@ -250,15 +255,15 @@ requirements.txt             Python dependencies
 docs/ARCHITECTURE.md         architecture notes
 ```
 
-Installed as: `~/.local/lib/touchpad-tablet/{tt/, calib_overlay.py}` +
-shim `~/.local/bin/touchpad-tablet`.
+Installed as: `~/.local/lib/poor-mans-tablet/{tt/, calib_overlay.py}` +
+shim `~/.local/bin/poor-mans-tablet`.
 
 ## Notes
 
 - Without a new login, the daemon uses `sg input` as the permission bridge.
 - Held Shift is read by the serve loop itself (keyboards opened in read-only
   mode); CapsLock comes from `/sys/class/leds/input*::capslock/brightness`.
-- Daemon logs: `$XDG_RUNTIME_DIR/touchpad-tablet/daemon.log` (and
+- Daemon logs: `$XDG_RUNTIME_DIR/poor-mans-tablet/daemon.log` (and
   `overlay.log`). `TT_DEBUG=1` turns on the raw event dump.
 - `install.sh` **copies** `src/tt` into `~/.local/lib` — editing the repo without
   running `install.sh` again changes nothing in the app that is running.

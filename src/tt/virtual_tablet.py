@@ -31,7 +31,7 @@ class VirtualTablet:
         }
         # INPUT_PROP_DIRECT (0x01) or INPUT_PROP_POINTER (0x00)
         # By providing BTN_LEFT + ABS_X + ABS_Y, libinput classifies this as absolute pointer.
-        self.uinput = UInput(caps, name="Touchpad-Tablet-Virtual")
+        self.uinput = UInput(caps, name="PoorMans-Tablet-Virtual")
         self.key_events = {ecodes.BTN_LEFT, ecodes.BTN_RIGHT, ecodes.BTN_MIDDLE}
         self.last_px = 0
         self.last_py = 0

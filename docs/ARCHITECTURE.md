@@ -1,16 +1,16 @@
-# touchpad-tablet architecture
+# poor-mans-tablet architecture
 
 ```
 user (systemd --user)
 │
-├─ touchpad-tablet run   (resident: touchpad-tablet.service)
+├─ poor-mans-tablet run   (resident: poor-mans-tablet.service)
 │   ├─ keyboard_watch_loop: reads the keyboards through evdev (no grab)
 │   │     Ctrl+Alt+Shift+T = toggle · Ctrl+Alt+Shift+R = restart with a reset area
 │   ├─ pad_gesture_watch_loop: while OFF, 2 fingers on a side + vertical sweep = on
-│   ├─ D-Bus dev.gabriel.touchpadtablet /Toggle /Status (for a system shortcut)
+│   ├─ D-Bus dev.gabriel.poormans /Toggle /Status (for a system shortcut)
 │   └─ toggle(): kills or starts `... serve` (through sg input until the group is active)
 │
-├─ touchpad-tablet serve  (the child process while active; PID in RUN_DIR/tablet.pid)
+├─ poor-mans-tablet serve  (the child process while active; PID in RUN_DIR/tablet.pid)
 │   ├─ finds the pad by capability (MT on X+Y + finger tools; skips touchscreens,
 │   │     keyboards and its own virtual nodes); config deviceName is an override only
 │   ├─ EVIOCGRAB on /dev/input/eventN of the pad (the physical touchpad freezes)
@@ -20,11 +20,11 @@ user (systemd --user)
 │   │    3 fingers   → Drawing.on_three_fingers, Scroll.reset, Undo, PowerToggle
 │   │                 (fires | pending → ResizeMoveArea.hold | otherwise frame)
 │   │    4+ fingers  → turn off (emergency exit)
-│   ├─ uinput pointer "Touchpad-Tablet-Virtual": ABS_X/Y (0..32767, resolution 160)
+│   ├─ uinput pointer "PoorMans-Tablet-Virtual": ABS_X/Y (0..32767, resolution 160)
 │   │     + BTN_LEFT/RIGHT/MIDDLE. Draw = move with BTN_LEFT held; momentary erase =
 │   │     move with BTN_RIGHT. No BTN_TOOL_PEN/RUBBER/MOUSE, no ABS_PRESSURE/DISTANCE.
-│   ├─ uinput wheel "Touchpad-Tablet-Scroll": REL_WHEEL/REL_HWHEEL (+_HI_RES, 120/detent)
-│   ├─ uinput keyboard "Touchpad-Tablet-Keys": KEY_LEFTCTRL + KEY_Z (Ctrl+Z, Ctrl+wheel)
+│   ├─ uinput wheel "PoorMans-Tablet-Scroll": REL_WHEEL/REL_HWHEEL (+_HI_RES, 120/detent)
+│   ├─ uinput keyboard "PoorMans-Tablet-Keys": KEY_LEFTCTRL + KEY_Z (Ctrl+Z, Ctrl+wheel)
 │   └─ writes RUN_DIR/calib.json ({mode, screen, live}) for the overlay
 │
 └─ calib_overlay.py  (child of serve, needs an X connection: X11 or XWayland)
@@ -60,7 +60,7 @@ Requirements: `python3-evdev`, `python3-xlib` (screen resolution), PyGObject + G
 `Gtk-3.0`/`GdkX11-3.0` typelibs: service and overlay), `libnotify`/`notify-send`, `sg` from
 shadow-utils (`install.sh` resolves it through PATH instead of hardcoding the path), and
 the `input` group + access to `/dev/uinput`. `root_setup.sh` does the root part once:
-`modprobe uinput` + `/etc/modules-load.d/touchpad-tablet.conf` (with the module unloaded
+`modprobe uinput` + `/etc/modules-load.d/poor-mans-tablet.conf` (with the module unloaded
 there is no virtual device at all, whatever else succeeded), `usermod -aG input` and the
 `99-uinput-tablet.rules` udev rule. `install.sh` checks `evdev` and warns about the others;
 none of it is packaged (no venv: it uses the system Python).

@@ -92,10 +92,10 @@ class SyntheticInput:
                                                WHEEL_UNITS_PER_DETENT)),
         ]}
         self.scroll_uinput = UInput(scroll_caps,
-                                    name="Touchpad-Tablet-Scroll")
+                                    name="PoorMans-Tablet-Scroll")
         self.keyboard_uinput = UInput(
             {ecodes.EV_KEY: [ecodes.KEY_LEFTCTRL, ecodes.KEY_Z]},
-            name="Touchpad-Tablet-Keys")
+            name="PoorMans-Tablet-Keys")
         self.wheel_accumulator = {"vertical": 0.0, "horizontal": 0.0}
         self.ctrl_held = False
         self._last_pinch = 0.0
