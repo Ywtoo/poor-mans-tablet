@@ -96,6 +96,8 @@ code actually does from what nobody has looked at yet.
 ## Install
 
 ```
+git clone <this repo's URL> && cd poor-mans-tablet
+
 # Fedora / Nobara
 sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
 # Debian / Ubuntu

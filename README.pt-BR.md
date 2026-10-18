@@ -91,6 +91,8 @@ faz do que ninguém olhou ainda.
 ## Instalação
 
 ```
+git clone <URL deste repositório> && cd poor-mans-tablet
+
 # Fedora / Nobara
 sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
 # Debian / Ubuntu
