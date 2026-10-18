@@ -21,6 +21,7 @@ install -m 755 "$SRC/src/poor-mans-tablet" "$HOME/.local/bin/poor-mans-tablet"
 install -m 755 "$SRC/src/calib_overlay.py" "$HOME/.local/lib/poor-mans-tablet/calib_overlay.py"
 rm -rf "$HOME/.local/lib/poor-mans-tablet/tt"
 cp -r "$SRC/src/tt" "$HOME/.local/lib/poor-mans-tablet/tt"
+find "$HOME/.local/lib/poor-mans-tablet/tt" -name __pycache__ -type d -prune -exec rm -rf {} +
 
 # `sg input` is the bridge while the user has not logged out/in again after the
 # usermod. The binary path differs across distros, so resolve it instead of
@@ -50,7 +51,10 @@ WantedBy=default.target
 EOF
 
 systemctl --user daemon-reload
-systemctl --user enable --now poor-mans-tablet
+# enable --now alone would leave a running service on the old code: an update
+# has to restart it, not just make sure it exists.
+systemctl --user enable poor-mans-tablet
+systemctl --user restart poor-mans-tablet
 
 if ! id -nG "$USER" | grep -qw input; then
   echo "WARNING: run 'pkexec ./root_setup.sh' once and log out/in (input group)."

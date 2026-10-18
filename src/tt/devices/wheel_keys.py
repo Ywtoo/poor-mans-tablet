@@ -75,8 +75,8 @@ def _natural_scroll(device_name=None):
     return True, "default"
 
 
-class SyntheticInput:
-    """Synthetic wheel (scroll) + keyboard pulse (Ctrl+Z) + pinch zoom."""
+class WheelKeys:
+    """The synthetic wheel (scroll + pinch) and keyboard pulse (Ctrl+Z)."""
 
     def __init__(self, pad_name=None):
         self.natural, source = _natural_scroll(pad_name)

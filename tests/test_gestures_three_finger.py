@@ -4,7 +4,7 @@ toggle).
 
     python3 -m unittest discover -s tests -t tests -v
 
-Frames are the tuples tt.multitouch produces: (x, y, y_at_touch, t_at_touch).
+Frames are the tuples tt.devices.fingers produces: (x, y, y_at_touch, t_at_touch).
 """
 import sys
 import unittest
@@ -14,10 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from evdev import AbsInfo
 
-from tt.device_detection import fit_to_pad_aspect
-from tt.gesture_power_toggle import power_toggle_fires, power_toggle_pending
-from tt.gesture_resize_move_area import ResizeMoveArea
-from tt.gesture_undo import Undo
+from tt.geometry import fit_to_pad_aspect
+from tt.gestures.power_toggle import power_toggle_fires, power_toggle_pending
+from tt.gestures.resize_area import ResizeMoveArea
+from tt.gestures.undo import Undo
 
 PAD_X, PAD_Y = 3209, 2097
 SCREEN_W, SCREEN_H = 2560, 1600

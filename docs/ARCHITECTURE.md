@@ -68,5 +68,5 @@ none of it is packaged (no venv: it uses the system Python).
 Scroll direction: `_natural_scroll()` looks up `NaturalScroll` **in the section of the pad
 in use** in `kcminputrc` (format `[Libinput][bustype][vendor][product]Name`), ignoring the
 section KDE writes for our own virtual pointer; if KDE did not answer it falls back to
-`gsettings` (GNOME/Cinnamon) and only then to natural. `SyntheticInput` receives the chosen
+`gsettings` (GNOME/Cinnamon) and only then to natural. `WheelKeys` receives the chosen
 pad name precisely for that lookup.

@@ -4,10 +4,10 @@ Always stays as an absolute pointer so the system cursor NEVER disappears.
 """
 from evdev import AbsInfo, UInput, ecodes
 
-from .config import DEBUG
+from ..settings import DEBUG
 
 
-class VirtualTablet:
+class Pointer:
     """Absolute pointer device. Retains full absolute mapping (teleport)
     across the configured screen area, but presents purely as a pointer/mouse
     so Wayland/KWin never hides the system cursor."""

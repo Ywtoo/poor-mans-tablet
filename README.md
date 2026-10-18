@@ -165,26 +165,32 @@ movement dominating → scroll. The decision uses a low-pass copy of the signals
 (wobble cancels out because the spread window is signed); the scroll output keeps
 the raw finger deltas, so the tuned scroll travel never shifts by accident.
 
-The code is modular (package `tt`), each part independent:
+The code is modular (package `tt`): `devices/` is everything that talks to the
+kernel, `gestures/` is everything that decides what a frame of fingers means,
+and the root is everything that is a process.
 
-- `tt/config.py` — settings, paths, notify, pid/calib files, CapsLock
-- `tt/device_detection.py` — finds the touchpad from its capabilities (with
-  `deviceName` as an override), its axis ranges, screen size, the area-overlay
-  process (spawn, restart policy), and the mapped-area math that keeps the pad's
-  physical aspect ratio
-- `tt/multitouch.py` — protocol B parser (slot/tracking id/position) producing
-  live finger frames (used by the serve loop and by the watcher)
-- `tt/virtual_tablet.py` — what moves on screen: the absolute-pointer uinput
+- `tt/cli.py` — the commands: toggle, area reset, spawning the `serve` child
+- `tt/service.py` — the resident service: keyboard hotkeys, the pad watcher
+  while OFF, and the D-Bus interface
+- `tt/tablet.py` — the `serve` loop: grab the pad and hand every finger frame to
+  the gesture modules
+- `tt/settings.py` — settings, paths, notify, pid/calib files, CapsLock
+- `tt/geometry.py` — the mapped-area math that keeps the pad's physical aspect
+- `tt/devices/detect.py` — finds the touchpad from its capabilities (with
+  `deviceName` as an override), its axis ranges, screen size, session type
+- `tt/devices/fingers.py` — protocol B parser (slot/tracking id/position)
+  producing live finger frames (used by the serve loop and by the watcher)
+- `tt/devices/pointer.py` — what moves on screen: the absolute-pointer uinput
   device; `draw_frame()` = move with the left button down, `cursor_frame()` =
   move alone or drag like a click
-- `tt/synthetic_input.py` — the wheel synthesizer (scroll + pinch zoom) and the
-  keyboard (Ctrl+Z), plus reading the system scroll direction
-- `tt/gesture_draw.py` — tap/stroke/buttons/eraser mode (1–2 fingers)
-- `tt/gesture_scroll.py` — 2-finger scroll **and** pinch zoom
-- `tt/gesture_resize_move_area.py` — resize/move the area: corner anchor + 2 movers
-- `tt/gesture_undo.py` — quick 3-finger tap = Ctrl+Z
-- `tt/gesture_power_toggle.py` — side band + vertical sweep = on/off
-- `tt/tablet_daemon.py` — power on/off, service, CLI, gesture dispatch loop
+- `tt/devices/wheel_keys.py` — the wheel uinput (scroll + pinch zoom) and the
+  keyboard uinput (Ctrl+Z), plus reading the system scroll direction
+- `tt/gestures/draw.py` — tap/stroke/buttons/eraser mode (1–2 fingers)
+- `tt/gestures/scroll.py` — 2-finger scroll **and** pinch zoom
+- `tt/gestures/resize_area.py` — resize/move the area: corner anchor + 2 movers
+- `tt/gestures/undo.py` — quick 3-finger tap = Ctrl+Z
+- `tt/gestures/power_toggle.py` — side band + vertical sweep = on/off
+- `tt/ui/overlay.py` — the overlay process (spawn, restart policy)
 
 ## Tests
 
@@ -195,21 +201,21 @@ python3 -m unittest discover -s tests -t tests -v
 Plain `unittest`, 83 tests, no pytest, no hardware, no `/dev/uinput` — every
 gesture module is covered by decisions, not by screenshots:
 
-- `tests/test_gesture_scroll.py` — pinch vs scroll classification across
+- `tests/test_gestures_scroll.py` — pinch vs scroll classification across
   realistic stroke shapes, the wheel event signs (including `REL_HWHEEL`, which
   counts the opposite way in the kernel ABI), the Ctrl latch order, touchpad
   detection on stub devices, where the scroll direction comes from.
-- `tests/test_gesture_draw.py` — a bare touch or a bare button press must stay
+- `tests/test_gestures_draw.py` — a bare touch or a bare button press must stay
   pointing/clicking, the double-tap-and-hold window, Shift and CapsLock as the
   drawing triggers, the momentary right-button eraser, and the still-finger-plus
   -two-taps episode that switches eraser mode.
-- `tests/test_three_finger_gestures.py` — the corner anchor gate (no anchor, no
+- `tests/test_gestures_three_finger.py` — the corner anchor gate (no anchor, no
   resize), movers spreading = bigger area with the pad aspect intact, movers
   sliding = panned area, a wandering anchor that must not drag anything, the
   minimum-size floor, re-baselining after a tracking-id swap, one commit per
   gesture; the undo tap (quick fires, held or swept does not); the power toggle
   (fires / undecided / rejected when the two side fingers are on opposite edges).
-- `tests/test_pointer_and_frames.py` — pad → screen mapping, clamping, axis
+- `tests/test_devices_and_overlay.py` — pad → screen mapping, clamping, axis
   invert, the button edges and per-frame position events the pointer emits,
   protocol B slot handling, the area-fitting math, and the overlay process
   spawning on X11 as well as Wayland with a bounded restart policy.
@@ -243,18 +249,24 @@ the tablet is off, the way `systemctl is-active` does.
 ## Layout
 
 ```
-src/poor-mans-tablet          thin launcher (finds the tt/ package, calls
-                             tt.tablet_daemon.main)
-src/tt/*.py                  modules (list above)
-src/calib_overlay.py         GTK3/X11 overlay (the blue area guide)
-tests/test_gesture_scroll.py real tests (no hardware)
-tests/test_gesture_draw.py   1-2 finger decisions: point / click / draw / erase
-tests/test_three_finger_gestures.py  area resize+move, undo tap, power toggle
-tests/test_pointer_and_frames.py     mapping, button sequence, MT parser, overlay
-tests/gesturepad.py          fake pad with a full scenario, for manual E2E
-tests/fakepad.py             fake pad with a repeated stroke, for manual E2E
-requirements.txt             Python dependencies
-docs/ARCHITECTURE.md         architecture notes
+src/poor-mans-tablet              thin launcher (finds the tt/ package, calls tt.cli.main)
+src/calib_overlay.py              GTK3/X11 overlay (the blue area guide)
+src/tt/cli.py                     commands: toggle, area reset, spawning serve
+src/tt/service.py                 resident service: hotkeys, OFF-state watcher, D-Bus
+src/tt/tablet.py                  the serve loop: finger frames -> gesture modules
+src/tt/settings.py                config, paths, notify
+src/tt/geometry.py                mapped-area math
+src/tt/devices/                   kernel-facing: detect, fingers, pointer, wheel_keys
+src/tt/gestures/                  decisions: draw, scroll, resize_area, undo, power_toggle
+src/tt/ui/overlay.py              overlay process (spawn, restart policy)
+tests/test_gestures_scroll.py     2-finger scroll and pinch zoom
+tests/test_gestures_draw.py       1-2 finger decisions: point / click / draw / erase
+tests/test_gestures_three_finger.py  area resize+move, undo tap, power toggle
+tests/test_devices_and_overlay.py mapping, button sequence, MT parser, pad detection, guide
+tests/gesturepad.py               fake pad with a full scenario, for manual E2E
+tests/fakepad.py                  fake pad with a repeated stroke, for manual E2E
+requirements.txt                  Python dependencies
+docs/ARCHITECTURE.md              architecture notes
 ```
 
 Installed as: `~/.local/lib/poor-mans-tablet/{tt/, calib_overlay.py}` +

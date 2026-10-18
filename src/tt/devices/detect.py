@@ -1,11 +1,8 @@
-"""Hardware identification and detection: which touchpad (name + axis ranges),
-screen size, session type (for the log and the overlay's X connection) and
-the mapped-area math that keeps the pad's physical aspect ratio."""
+"""Which touchpad this is: the evdev node, its axis ranges, the screen size and
+the session type."""
 import os
-import subprocess
-import sys
 
-from .config import OVERLAY, RUN_DIR, refresh_display_env
+from ..settings import refresh_display_env
 
 
 # The word every pad name carries somewhere — and it wins over the exclusions
@@ -157,78 +154,3 @@ def is_wayland():
     if session == "x11":
         return False
     return bool(os.environ.get("WAYLAND_DISPLAY"))
-
-
-def fit_to_pad_aspect(area, pad_aspect, screen_w, screen_h):
-    """Rectangle (screen fractions) resized to the pad's physical aspect,
-    centered on itself and kept inside the screen."""
-    center_x = (area["x0"] + area["x1"]) / 2
-    center_y = (area["y0"] + area["y1"]) / 2
-    w_px = max(1.0, (area["x1"] - area["x0"]) * screen_w)
-    h_px = max(1.0, (area["y1"] - area["y0"]) * screen_h)
-    if w_px / h_px > pad_aspect:
-        w_px = h_px * pad_aspect
-    else:
-        h_px = w_px / pad_aspect
-    w_px = min(w_px, float(screen_w))
-    h_px = min(h_px, float(screen_h))
-    if w_px / h_px > pad_aspect:
-        w_px = h_px * pad_aspect
-    else:
-        h_px = w_px / pad_aspect
-    w, h = w_px / screen_w, h_px / screen_h
-    center_x = min(max(center_x, w / 2), 1 - w / 2)
-    center_y = min(max(center_y, h / 2), 1 - h / 2)
-    return {"x0": round(center_x - w / 2, 4), "y0": round(center_y - h / 2, 4),
-            "x1": round(center_x + w / 2, 4), "y1": round(center_y + h / 2, 4)}
-
-
-class AreaOverlay:
-    """Spawns/kills the blue mapped-area overlay process. The overlay is a plain
-    X11 window (click-through through the SHAPE extension), so it appears on an
-    X11 session and on Wayland through XWayland. Where there is no X connection
-    at all it gives up after a few tries instead of respawning forever."""
-
-    MAX_CRASHES = 3
-
-    def __init__(self):
-        self.proc = None
-        self.crashes = 0
-
-    def _spawn(self):
-        if (self.proc is not None or self.crashes >= self.MAX_CRASHES
-                or not OVERLAY.exists()):
-            return
-        try:
-            refresh_display_env()
-            with open(RUN_DIR / "overlay.log", "ab") as log:
-                self.proc = subprocess.Popen(
-                    [sys.executable, str(OVERLAY)],
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-        except Exception as e:
-            print("overlay failed:", e, flush=True)
-
-    def ensure(self):
-        if self.proc is not None and self.proc.poll() is not None:
-            self.proc = None
-            self.crashes += 1
-            if self.crashes >= self.MAX_CRASHES:
-                print(f"overlay: {self.crashes} exits in a row; giving up "
-                      "(the tablet works fine without the guide)", flush=True)
-            else:
-                print("overlay died; respawning", flush=True)
-        self._spawn()
-
-    def start(self):
-        RUN_DIR.mkdir(parents=True, exist_ok=True)
-        self._spawn()
-
-    def stop(self):
-        if self.proc is not None:
-            try:
-                self.proc.terminate()
-            except Exception:
-                pass

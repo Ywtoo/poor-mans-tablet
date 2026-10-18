@@ -54,8 +54,8 @@ PINCH_MAX_PER_FRAME = 3     # caps a catch-up burst after a slow start
 
 
 class Scroll:
-    def __init__(self, synthetic_input, pad_x_range, pad_y_range):
-        self.si           = synthetic_input
+    def __init__(self, wheel_keys, pad_x_range, pad_y_range):
+        self.wheel_keys   = wheel_keys
         self.pad_x_range  = pad_x_range
         self.pad_y_range  = pad_y_range
         self._reset_state()
@@ -64,7 +64,7 @@ class Scroll:
 
     def reset(self):
         self._reset_state()
-        self.si.reset()
+        self.wheel_keys.reset()
 
     def frame(self, pts, now):
         if len(pts) != 2:
@@ -147,7 +147,7 @@ class Scroll:
             while (abs(self._pinch_accum) >= PINCH_DETENT
                     and fired < PINCH_MAX_PER_FRAME):
                 step = 1 if self._pinch_accum > 0 else -1
-                self.si.pinch(step)
+                self.wheel_keys.pinch(step)
                 self._pinch_accum -= step * PINCH_DETENT
                 fired += 1
             return
@@ -192,7 +192,7 @@ class Scroll:
             elif self._axis_lock == "y":
                 dx_frac = 0.0
 
-        self.si.scroll(dy_frac, dx_frac)
+        self.wheel_keys.scroll(dy_frac, dx_frac)
 
     # ── internals ─────────────────────────────────────────────────────────────
 

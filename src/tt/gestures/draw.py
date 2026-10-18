@@ -4,15 +4,15 @@ momentary eraser (right button held) and the persistent eraser MODE toggled by
 "one finger still + the other taps twice quickly"."""
 import math
 
-from .config import caps_on, notify
+from ..settings import caps_on, notify
 
 
 class Drawing:
     """Decides, from the live fingers, whether the tablet draws, erases or
     just moves the cursor, and tracks the eraser-toggle episode."""
 
-    def __init__(self, tablet):
-        self.tablet = tablet
+    def __init__(self, pointer):
+        self.pointer = pointer
         self.button_state = {"left": False, "right": False}
         self.eraser_mode = False
         self.last_tap = {"time": None, "position": None}
@@ -114,7 +114,7 @@ class Drawing:
         episode_active, _toggled = self._track(ids, pts, now, pad_x_range)
         n = len(pts)
         if n == 2:
-            self.tablet.hide()
+            self.pointer.hide()
             self.stroke["active"] = False
             self.stroke["hold_locked"] = False
             self.last_tap["time"] = None
@@ -122,7 +122,7 @@ class Drawing:
         if n == 1:
             p = pts[0]
             if episode_active:
-                self.tablet.cursor_frame(p[0], p[1])
+                self.pointer.cursor_frame(p[0], p[1])
                 return True
             if not self.stroke["active"]:
                 self.stroke["active"] = True
@@ -148,13 +148,13 @@ class Drawing:
             drawing_trigger = (caps_on() or shift_held
                                or self.stroke["hold_locked"])
             if drawing_trigger:
-                self.tablet.draw_frame(
+                self.pointer.draw_frame(
                     p[0], p[1], True,
                     self.button_state["right"] or self.eraser_mode)
             else:
                 # Pointer mode: the device is always in proximity, so the
                 # system cursor stays visible; pad buttons become BTN_LEFT/RIGHT.
-                self.tablet.cursor_frame(
+                self.pointer.cursor_frame(
                     p[0], p[1],
                     left=self.button_state["left"],
                     right=self.button_state["right"])
@@ -172,12 +172,12 @@ class Drawing:
                 self.last_tap["time"] = None
             self.stroke["active"] = False
             self.stroke["hold_locked"] = False
-        self.tablet.hide()
+        self.pointer.hide()
         return episode_active
 
     def on_three_fingers(self):
         """3+ fingers down: hide the tool, clear the stroke bookkeeping."""
-        self.tablet.hide()
+        self.pointer.hide()
         self.stroke["active"] = False
         self.stroke["hold_locked"] = False
         self.last_tap["time"] = None

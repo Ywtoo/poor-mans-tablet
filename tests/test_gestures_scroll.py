@@ -20,15 +20,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from evdev import AbsInfo, ecodes
 
-from tt import device_detection, synthetic_input
-from tt.gesture_scroll import SCROLL_SETTLE_DELAY, Scroll
+from tt.devices import detect, wheel_keys
+from tt.gestures.scroll import SCROLL_SETTLE_DELAY, Scroll
 
 PAD_X, PAD_Y = 3209, 2097
 FRAME_DT = 1 / 80.0
 
 
 class Recorder:
-    """Stands in for SyntheticInput: counts what the gesture layer emitted."""
+    """Stands in for WheelKeys: counts what the gesture layer emitted."""
 
     def __init__(self):
         self.scrolls = []
@@ -195,8 +195,8 @@ class ScrollFollowsRawDeltas(unittest.TestCase):
 
 
 def fake_wheel(natural):
-    """SyntheticInput without touching /dev/uinput."""
-    obj = object.__new__(synthetic_input.SyntheticInput)
+    """WheelKeys without touching /dev/uinput."""
+    obj = object.__new__(wheel_keys.WheelKeys)
     obj.natural = natural
     obj.wheel_accumulator = {"vertical": 0.0, "horizontal": 0.0}
     obj.writes = []
@@ -256,8 +256,8 @@ class WheelEventSigns(unittest.TestCase):
             dev.scroll(1.0 / 80, 0.0)
         units = sum(v for _t, c, v in dev.writes
                     if c == ecodes.REL_WHEEL_HI_RES)
-        self.assertAlmostEqual(units, synthetic_input.SCROLL_VERTICAL_SCALE,
-                               delta=synthetic_input.SCROLL_VERTICAL_SCALE * 0.02)
+        self.assertAlmostEqual(units, wheel_keys.SCROLL_VERTICAL_SCALE,
+                               delta=wheel_keys.SCROLL_VERTICAL_SCALE * 0.02)
 
 
 class PinchHoldsControl(unittest.TestCase):
@@ -289,7 +289,7 @@ class PinchHoldsControl(unittest.TestCase):
         self.assertEqual(codes, [ecodes.REL_WHEEL, ecodes.REL_WHEEL_HI_RES])
         values = [v for _t, c, v in dev.writes
                   if c == ecodes.REL_WHEEL_HI_RES]
-        self.assertEqual(values, [synthetic_input.WHEEL_UNITS_PER_DETENT])
+        self.assertEqual(values, [wheel_keys.WHEEL_UNITS_PER_DETENT])
 
     def test_stale_episode_does_not_leave_control_stuck(self):
         dev = fake_wheel(True)
@@ -337,7 +337,7 @@ class PadDetection(unittest.TestCase):
                      "Apple Internal Keyboard / Trackpad"):
             node = StubNode(name, keys=FINGERS)
             with self.subTest(name=name):
-                self.assertTrue(device_detection._looks_like_pad(node))
+                self.assertTrue(detect._looks_like_pad(node))
 
     def test_non_pads_are_rejected(self):
         cases = {
@@ -350,10 +350,10 @@ class PadDetection(unittest.TestCase):
         }
         for label, node in cases.items():
             with self.subTest(case=label):
-                self.assertFalse(device_detection._looks_like_pad(node))
+                self.assertFalse(detect._looks_like_pad(node))
 
     def test_explicit_pad_names_outrank_brand_hints(self):
-        rank = device_detection._name_rank
+        rank = detect._name_rank
         self.assertGreater(rank(StubNode("Some Vendor Touchpad")),
                            rank(StubNode("ELAN SMBus")))
         self.assertGreater(rank(StubNode("ELAN SMBus")),
@@ -363,8 +363,8 @@ class PadDetection(unittest.TestCase):
         """The fake pads in tests/ only write ABS_MT_*; deviceName has to find
         them even though auto-detection would (correctly) skip them."""
         node = StubNode("elan touchpad fake", keys=())
-        self.assertTrue(device_detection._has_mt(node))
-        self.assertFalse(device_detection._looks_like_pad(node))
+        self.assertTrue(detect._has_mt(node))
+        self.assertFalse(detect._looks_like_pad(node))
 
 
 class NaturalScrollFollowsTheSystem(unittest.TestCase):
@@ -378,7 +378,7 @@ class NaturalScrollFollowsTheSystem(unittest.TestCase):
             saved = os.environ.get("XDG_CONFIG_HOME")
             os.environ["XDG_CONFIG_HOME"] = d
             try:
-                return synthetic_input._kde_natural_scroll(wanted)
+                return wheel_keys._kde_natural_scroll(wanted)
             finally:
                 if saved is None:
                     os.environ.pop("XDG_CONFIG_HOME", None)
@@ -405,7 +405,7 @@ class NaturalScrollFollowsTheSystem(unittest.TestCase):
             saved = os.environ.get("XDG_CONFIG_HOME")
             os.environ["XDG_CONFIG_HOME"] = d
             try:
-                self.assertIsNone(synthetic_input._kde_natural_scroll("pad"))
+                self.assertIsNone(wheel_keys._kde_natural_scroll("pad"))
             finally:
                 if saved is None:
                     os.environ.pop("XDG_CONFIG_HOME", None)

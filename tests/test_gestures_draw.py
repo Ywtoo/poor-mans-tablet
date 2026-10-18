@@ -1,4 +1,4 @@
-"""Behaviour tests for the 1-2 finger touch machine (tt.gesture_draw): when the
+"""Behaviour tests for the 1-2 finger touch machine (tt.gestures.draw): when the
 tablet draws, when it only moves the pointer, when it click-drags, when it
 erases, and how the eraser MODE episode is recognised.
 
@@ -16,14 +16,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from evdev import ecodes
 
-from tt import gesture_draw
-from tt.gesture_draw import Drawing
+from tt.gestures import draw
+from tt.gestures.draw import Drawing
 
 PAD_X = 3209
 
 
 class FakeTablet:
-    """Stands in for VirtualTablet: records the decision made for each frame."""
+    """Stands in for Pointer: records the decision made for each frame."""
 
     def __init__(self):
         self.calls = []
@@ -56,14 +56,14 @@ class TouchMachine(unittest.TestCase):
         self.drawing = Drawing(self.tablet)
         self.notes = []
         self.caps = False
-        self._saved_caps = gesture_draw.caps_on
-        self._saved_notify = gesture_draw.notify
-        gesture_draw.caps_on = lambda: self.caps
-        gesture_draw.notify = lambda msg, *a, **k: self.notes.append(msg)
+        self._saved_caps = draw.caps_on
+        self._saved_notify = draw.notify
+        draw.caps_on = lambda: self.caps
+        draw.notify = lambda msg, *a, **k: self.notes.append(msg)
 
     def tearDown(self):
-        gesture_draw.caps_on = self._saved_caps
-        gesture_draw.notify = self._saved_notify
+        draw.caps_on = self._saved_caps
+        draw.notify = self._saved_notify
 
     def replay(self, timeline, buttons=None, shift=False):
         buttons = buttons or {}

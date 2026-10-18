@@ -160,26 +160,33 @@ cópia passa-baixa dos sinais (o treme-treme se cancela porque a janela do sprea
 é assinada); a saída da rolagem continua com os deltas crus, então o travel de
 rolagem ajustado não muda por acidente.
 
-O código é modular (pacote `tt`), cada parte independente:
+O código é modular (pacote `tt`): `devices/` é tudo que fala com o kernel,
+`gestures/` é tudo que decide o que um quadro de dedos significa, e a raiz é tudo
+que é processo.
 
-- `tt/config.py` — settings, caminhos, notify, pid/calib, CapsLock
-- `tt/device_detection.py` — acha o touchpad pelas capacidades (com `deviceName`
-  de override), as faixas dos eixos, o tamanho da tela, o processo da guia de
-  área (spawn + política de reinício) e a matemática da área com a proporção do
-  pad
-- `tt/multitouch.py` — parser do protocolo B (slot/tracking id/posição) que gera
+- `tt/cli.py` — os comandos: ligar/desligar, resetar a área, iniciar o filho `serve`
+- `tt/service.py` — o serviço residente: atalhos de teclado, o vigia do pad quando a
+  mesa está OFF e a interface D-Bus
+- `tt/tablet.py` — o laço `serve`: grab do pad e entrega de cada quadro de dedos aos
+  módulos de gesto
+- `tt/settings.py` — settings, caminhos, notify, pid/calib, CapsLock
+- `tt/geometry.py` — matemática da área com a proporção física do pad
+- `tt/devices/detect.py` — acha o touchpad pelas capacidades (com `deviceName` de
+  override), as faixas dos eixos, o tamanho da tela e o tipo de sessão
+- `tt/devices/fingers.py` — parser do protocolo B (slot/tracking id/posição) que gera
   os quadros de dedos ao vivo (serve e watcher)
-- `tt/virtual_tablet.py` — o que move na tela: uinput de ponteiro absoluto;
-  `draw_frame()` é mover com o botão esquerdo pressionado, `cursor_frame()` é
-  mover sozinho ou arrastar como clique
-- `tt/synthetic_input.py` — sintetizadores de roda (rolagem + zoom da pinça) e
-  teclado (Ctrl+Z), e a leitura da direção de rolagem do sistema
-- `tt/gesture_draw.py` — toque/traço/botões/modo borracha (1–2 dedos)
-- `tt/gesture_scroll.py` — rolagem de 2 dedos **e** pinça de zoom
-- `tt/gesture_resize_move_area.py` — redimensiona/move a área: 1 âncora no canto + 2 que se movem
-- `tt/gesture_undo.py` — toque rápido de 3 dedos = Ctrl+Z
-- `tt/gesture_power_toggle.py` — banda lateral + varredura vertical = liga/desliga
-- `tt/tablet_daemon.py` — ligar/desligar, serviço, CLI, laço de despacho dos gestos
+- `tt/devices/pointer.py` — o que move na tela: uinput de ponteiro absoluto;
+  `draw_frame()` é mover com o botão esquerdo pressionado, `cursor_frame()` é mover
+  sozinho ou arrastar como clique
+- `tt/devices/wheel_keys.py` — uinput de roda (rolagem + zoom da pinça) e de teclado
+  (Ctrl+Z), e a leitura da direção de rolagem do sistema
+- `tt/gestures/draw.py` — toque/traço/botões/modo borracha (1–2 dedos)
+- `tt/gestures/scroll.py` — rolagem de 2 dedos **e** pinça de zoom
+- `tt/gestures/resize_area.py` — redimensiona/move a área: 1 âncora no canto + 2 que
+  se movem
+- `tt/gestures/undo.py` — toque rápido de 3 dedos = Ctrl+Z
+- `tt/gestures/power_toggle.py` — banda lateral + varredura vertical = liga/desliga
+- `tt/ui/overlay.py` — o processo da guia de área (spawn + política de reinício)
 
 ## Testes
 
@@ -190,22 +197,22 @@ python3 -m unittest discover -s tests -t tests -v
 `unittest` puro, 83 testes, sem pytest, sem hardware, sem `/dev/uinput` — cada
 módulo de gesto é coberto por decisões, não por capturas de tela:
 
-- `tests/test_gesture_scroll.py` — pinça vs rolagem em formas reais de traço, os
+- `tests/test_gestures_scroll.py` — pinça vs rolagem em formas reais de traço, os
   sinais emitidos no wheel (inclusive `REL_HWHEEL`, que conta ao contrário no ABI
   do kernel), a ordem do Ctrl travado, detecção do touchpad com devices falsos e
   a origem da direção de rolagem.
-- `tests/test_gesture_draw.py` — toque puro e botão puro continuam apontando/
+- `tests/test_gestures_draw.py` — toque puro e botão puro continuam apontando/
   clicando, a janela do "2 toques e segura", Shift e CapsLock como gatilhos de
   desenho, a borracha momentânea do botão direito e o episódio dedo-parado +
   2 toques que liga o modo borracha.
-- `tests/test_three_finger_gestures.py` — a porta da âncora (sem canto, sem
+- `tests/test_gestures_three_finger.py` — a porta da âncora (sem canto, sem
   redimensionamento), os 2 que se movem aumentando a área com a proporção do pad
   intacta, deslizando = área movida, âncora que anda sem arrastar nada, o piso de
   tamanho mínimo, o re-baseline depois de trocar tracking id, um commit por
   gesto; o toque de desfazer (rápido dispara, segurado ou varrido não); o
   liga/desliga (dispara, fica indeciso, ou é rejeitado quando os 2 dedos estão em
   laterais opostas).
-- `tests/test_pointer_and_frames.py` — mapeamento pad → tela, clamp, inversão de
+- `tests/test_devices_and_overlay.py` — mapeamento pad → tela, clamp, inversão de
   eixo, as bordas de botão e os eventos de posição por frame do ponteiro, o
   parsing dos slots do protocolo B, a matemática da área e o spawn da guia em X11
   tanto quanto no Wayland, com reinício limitado.
@@ -239,18 +246,24 @@ desligada, igual a `systemctl is-active`.
 ## Estrutura
 
 ```
-src/poor-mans-tablet          launcher fino (acha o pacote tt/ e chama
-                             tt.tablet_daemon.main)
-src/tt/*.py                  módulos (lista acima)
-src/calib_overlay.py         guia GTK3/X11 da área ativa
-tests/test_gesture_scroll.py testes de verdade (sem hardware)
-tests/test_gesture_draw.py   decisões de 1-2 dedos: apontar / clicar / desenhar / apagar
-tests/test_three_finger_gestures.py  redimensionar+movimento da área, desfazer, on/off
-tests/test_pointer_and_frames.py     mapeamento, botões, parser MT, guia
-tests/gesturepad.py          pad falso com cenário completo p/ E2E manual
-tests/fakepad.py             pad falso com stroke repetido p/ E2E manual
-requirements.txt             dependências de Python
-docs/ARQUITETURA.md          notas de arquitetura (português)
+src/poor-mans-tablet              launcher fino (acha o pacote tt/ e chama tt.cli.main)
+src/calib_overlay.py              guia GTK3/X11 da área ativa
+src/tt/cli.py                     comandos: liga/desliga, reset de área, spawn do serve
+src/tt/service.py                 serviço residente: atalhos, vigia com mesa OFF, D-Bus
+src/tt/tablet.py                  o laço serve: quadros de dedos -> módulos de gesto
+src/tt/settings.py                config, caminhos, notify
+src/tt/geometry.py                matemática da área
+src/tt/devices/                   o que fala com o kernel: detect, fingers, pointer, wheel_keys
+src/tt/gestures/                  as decisões: draw, scroll, resize_area, undo, power_toggle
+src/tt/ui/overlay.py              processo da guia (spawn + política de reinício)
+tests/test_gestures_scroll.py     rolagem de 2 dedos e pinça de zoom
+tests/test_gestures_draw.py       decisões de 1-2 dedos: apontar / clicar / desenhar / apagar
+tests/test_gestures_three_finger.py  redimensionar+movimento da área, desfazer, on/off
+tests/test_devices_and_overlay.py mapeamento, botões, parser MT, detecção do pad, guia
+tests/gesturepad.py               pad falso com cenário completo p/ E2E manual
+tests/fakepad.py                  pad falso com stroke repetido p/ E2E manual
+requirements.txt                  dependências de Python
+docs/ARCHITECTURE.md              notas de arquitetura (inglês)
 ```
 
 Instalado: `~/.local/lib/poor-mans-tablet/{tt/, calib_overlay.py}` +

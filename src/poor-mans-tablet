@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Touchpad -> drawing tablet launcher.
 
-Thin entrypoint: everything lives in the `tt` package (src/tt/):
-  tt.config            settings, paths, notifications, process bookkeeping
-  tt.device_detection  touchpad/screen discovery, mapping math, session-type
-                       check, blue-area overlay spawning
-  tt.multitouch        Protocol B event parsing -> live finger frames
-  tt.virtual_tablet    the uinput absolute-pointer device (move / click-drag)
-  tt.synthetic_input   the uinput wheel (scroll + pinch zoom) + keyboard (Ctrl+Z)
-  tt.tablet_daemon     power on/off, service, CLI, main gesture dispatch loop
-  tt.gesture_draw          tap/stroke/buttons/eraser mode (1-2 fingers)
-  tt.gesture_scroll        2-finger page scroll and pinch-to-zoom
-  tt.gesture_resize_move_area  3-finger corner-anchor resize/move of the mapped area
-  tt.gesture_undo          quick 3-finger tap = Ctrl+Z
-  tt.gesture_power_toggle  side band + vertical sweep = on/off
+Thin entrypoint: everything lives in the `tt` package (src/tt/), each file named
+after the one thing it is:
+  cli          what `poor-mans-tablet <action>` does, and every on/off path
+  service      the resident service: D-Bus + the watchers that run while OFF
+  tablet       the serve loop: grabs the pad, dispatches each finger frame
+  settings     paths, config file, notifications, process bookkeeping
+  geometry     the mapped-area math
+  devices/     everything that talks to the kernel
+    detect       which touchpad this is, screen size, session type
+    fingers      Protocol B events -> live finger frames
+    pointer      the uinput absolute pointer (move / click-drag)
+    wheel_keys   the uinput wheel (scroll + pinch zoom) + keyboard (Ctrl+Z)
+  gestures/    one module per decision
+    draw scroll resize_area undo power_toggle
+  ui/          the blue area guide, as a separate process
 
 Commands: run | serve | toggle | status | calibrate | reselect
 Config: ~/.config/poor-mans-tablet.json
@@ -31,7 +33,7 @@ else:
     print("tt/ package not found (run install.sh?)", file=sys.stderr)
     sys.exit(1)
 
-from tt.tablet_daemon import main
+from tt.cli import main
 
 if __name__ == "__main__":
     main()

@@ -1,7 +1,7 @@
 """Behaviour tests for the pieces below the gestures: the protocol B frame
-parser (tt.multitouch), the screen mapping and button sequence of the virtual
-pointer (tt.virtual_tablet), the pad-aspect fitting and the spawning of the
-area overlay (tt.device_detection).
+parser (tt.devices.fingers), the screen mapping and button sequence of the virtual
+pointer (tt.devices.pointer), the pad-aspect fitting and the spawning of the
+area overlay (tt.overlay).
 
     python3 -m unittest discover -s tests -t tests -v
 
@@ -20,10 +20,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from evdev import AbsInfo, InputEvent, ecodes
 
-from tt import device_detection
-from tt.device_detection import fit_to_pad_aspect
-from tt.multitouch import FingerTracker
-from tt.virtual_tablet import VirtualTablet
+from tt.devices.fingers import FingerTracker
+from tt.devices.pointer import Pointer
+from tt.geometry import fit_to_pad_aspect
+from tt.ui import overlay
 
 PAD_X, PAD_Y = 3209, 2097
 X_AXIS = AbsInfo(0, 0, PAD_X, 0, 0, 0)
@@ -33,8 +33,8 @@ CFG = {"invertX": False, "invertY": False}
 
 
 def tablet(area=FULL, cfg=None, screen=(2560, 1600)):
-    """VirtualTablet without a uinput node: the writes go to a list."""
-    obj = object.__new__(VirtualTablet)
+    """Pointer without a uinput node: the writes go to a list."""
+    obj = object.__new__(Pointer)
     obj.x_axis, obj.y_axis = X_AXIS, Y_AXIS
     obj.cfg = cfg or dict(CFG)
     obj.screen_area = area
@@ -246,7 +246,7 @@ class OverlaySpawning(unittest.TestCase):
 
     def setUp(self):
         self.spawned = []
-        self.saved = {name: getattr(device_detection, name)
+        self.saved = {name: getattr(overlay, name)
                       for name in ("subprocess", "OVERLAY", "RUN_DIR",
                                    "refresh_display_env")}
         self.saved_session = os.environ.get("XDG_SESSION_TYPE")
@@ -259,15 +259,15 @@ class OverlaySpawning(unittest.TestCase):
             self.spawned.append(proc)
             return proc
 
-        device_detection.subprocess = types.SimpleNamespace(
+        overlay.subprocess = types.SimpleNamespace(
             Popen=fake_popen, STDOUT=-1, DEVNULL=-2)
-        device_detection.OVERLAY = Path(__file__)
-        device_detection.RUN_DIR = Path(self.tmp.name)
-        device_detection.refresh_display_env = lambda: None
+        overlay.OVERLAY = Path(__file__)
+        overlay.RUN_DIR = Path(self.tmp.name)
+        overlay.refresh_display_env = lambda: None
 
     def tearDown(self):
         for name, value in self.saved.items():
-            setattr(device_detection, name, value)
+            setattr(overlay, name, value)
 
     def _restore_session(self):
         if self.saved_session is None:
@@ -280,40 +280,40 @@ class OverlaySpawning(unittest.TestCase):
             with self.subTest(session=session):
                 self.spawned.clear()
                 os.environ["XDG_SESSION_TYPE"] = session
-                device_detection.AreaOverlay().start()
+                overlay.AreaOverlay().start()
                 self.assertEqual(len(self.spawned), 1)
 
     def test_a_healthy_child_is_never_spawned_twice(self):
-        overlay = device_detection.AreaOverlay()
-        overlay.start()
+        guide = overlay.AreaOverlay()
+        guide.start()
         for _ in range(5):
-            overlay.ensure()
+            guide.ensure()
         self.assertEqual(len(self.spawned), 1)
 
     def test_a_child_that_cannot_connect_is_given_up_on(self):
-        overlay = device_detection.AreaOverlay()
-        overlay.start()
+        guide = overlay.AreaOverlay()
+        guide.start()
         for _ in range(10):
             self.spawned[-1].exit_code = 1
-            overlay.ensure()
+            guide.ensure()
         self.assertEqual(len(self.spawned),
-                         device_detection.AreaOverlay.MAX_CRASHES)
+                         overlay.AreaOverlay.MAX_CRASHES)
 
     def test_giving_up_does_not_stop_the_tablet(self):
-        overlay = device_detection.AreaOverlay()
-        overlay.start()
+        guide = overlay.AreaOverlay()
+        guide.start()
         for _ in range(6):
             self.spawned[-1].exit_code = 1
-            overlay.ensure()
+            guide.ensure()
         self.spawned.clear()
-        overlay.ensure()
+        guide.ensure()
         self.assertEqual(self.spawned, [])
-        overlay.stop()                       # must not raise on a dead child
+        guide.stop()                       # must not raise on a dead child
 
     def test_stop_terminates_the_running_child(self):
-        overlay = device_detection.AreaOverlay()
-        overlay.start()
-        overlay.stop()
+        guide = overlay.AreaOverlay()
+        guide.start()
+        guide.stop()
         self.assertTrue(self.spawned[0].terminated)
 
 
