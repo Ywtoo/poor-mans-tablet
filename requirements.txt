@@ -1,0 +1,23 @@
+# Dependências de runtime do touchpad-tablet.
+#
+# O app roda no Python do SISTEMA: install.sh só copia os arquivos para
+# ~/.local/lib/touchpad-tablet, não cria venv nem empacota nada. Prefira os
+# pacotes da distro (instalam os bindings nativos já compilados):
+#
+#   Fedora/Nobara:  sudo dnf install python3-evdev python3-xlib pygobject3 libnotify
+#   Debian/Ubuntu:  sudo apt install python3-evdev python3-xlib python3-gi libnotify-bin
+#   Arch:           sudo pacman -S python-evdev python-xlib python-gobject libnotify
+#
+# Via pip (só se não houver pacote da distro; PyGObject exige headers de
+# gobject-introspection no sistema para compilar):
+
+# Lê os events do pad/teclado (evdev) e cria os devices uinput. Obrigatória.
+evdev>=1.6
+
+# screen_size(): resolução real da tela para o mapeamento absoluto. Sem ela o
+# código assume 1920x1080 e o ponteiro fica desalinhado em qualquer outra tela.
+python-xlib>=0.31
+
+# gi + GTK3: serviço residente (atalho/D-Bus) e a sobreposição azul da área.
+# Sem isso `touchpad-tablet run` não sobe (o atalho para de funcionar).
+PyGObject>=3.42

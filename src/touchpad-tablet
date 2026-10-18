@@ -6,11 +6,11 @@ Thin entrypoint: everything lives in the `tt` package (src/tt/):
   tt.device_detection  touchpad/screen discovery, mapping math, Wayland
                        check, blue-area overlay spawning
   tt.multitouch        Protocol B event parsing -> live finger frames
-  tt.virtual_tablet    the uinput pen device (draw / erase / cursor)
-  tt.synthetic_input   the uinput wheel (scroll) + keyboard (Ctrl+Z)
+  tt.virtual_tablet    the uinput absolute-pointer device (move / click-drag)
+  tt.synthetic_input   the uinput wheel (scroll + pinch zoom) + keyboard (Ctrl+Z)
   tt.tablet_daemon     power on/off, service, CLI, main gesture dispatch loop
   tt.gesture_draw          tap/stroke/buttons/eraser mode (1-2 fingers)
-  tt.gesture_scroll        2-finger page scroll
+  tt.gesture_scroll        2-finger page scroll and pinch-to-zoom
   tt.gesture_resize_move_area  3-finger corner-anchor resize/move of the mapped area
   tt.gesture_undo          quick 3-finger tap = Ctrl+Z
   tt.gesture_power_toggle  side band + vertical sweep = on/off

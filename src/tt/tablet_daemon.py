@@ -42,10 +42,11 @@ def spawn_serve():
     return True
 
 
-ON_TEXT = ("ON — 1 finger moves the pointer. Draw: left pad button, two quick "
-          "taps (keep finger down) or SHIFT held (CapsLock works too). Eraser "
-          "MODE: one finger stays still + the other taps twice quickly; "
-          "momentary: hold right pad button. 2 fingers: scroll the page · "
+ON_TEXT = ("ON — 1 finger moves the pointer; the pad buttons click-drag with it. "
+          "Draw: two quick taps (keep finger down) or SHIFT held (CapsLock works "
+          "too). Eraser MODE: one finger stays still + the other taps twice "
+          "quickly; momentary: hold right pad button while dragging. "
+          "2 fingers: scroll the page · spread/pinch: zoom (Ctrl+wheel) · "
           "3 fingers: one parked in a pad corner (anchor) + the other two "
           "move apart/together to resize and slide the mapped area · quick "
           "3-finger tap: undo (Ctrl+Z) · 2 fingers on one side + 3rd sweeping "
@@ -201,10 +202,11 @@ def serve():
 
     print(f"tablet ON pid={os.getpid()} pad={pad.path} area={screen_area} "
           f"wayland={wayland}", flush=True)
-    print("1 finger: pointer · draw: left button / double-tap / Shift / CapsLock · "
+    print("1 finger: pointer (pad buttons = click-drag) · draw: double-tap hold / "
+          "Shift / CapsLock · "
           "eraser mode: still finger + 2 quick taps (right button = momentary) · "
-          "2 fingers: scroll page · 3 fingers: corner anchor + two movers = "
-          "resize/move area · 3-finger tap: Ctrl+Z · "
+          "2 fingers: scroll page, spread/pinch = zoom · 3 fingers: corner anchor + "
+          "two movers = resize/move area · 3-finger tap: Ctrl+Z · "
           "2 side + 3rd vertical sweep: off · 4 fingers: exit", flush=True)
 
     last_overlay_push = [0.0]

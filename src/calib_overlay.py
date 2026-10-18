@@ -176,9 +176,10 @@ def on_draw(_w, cr):
         cr.rectangle(ax0 + 1, ay0 + 1, ax1 - ax0 - 2, ay1 - ay0 - 2)
         cr.stroke()
         draw_text(cr, W / 2, 22,
-                  "mesa ativa · 1 dedo move o ponteiro · desenha: botão esq., "
-                  "2 toques ou SHIFT · borracha: 1 parado + outro 2 toques "
-                  "(modo) ou botão dir. · 2 dedos: rola · 3 dedos: 1 no canto "
+                  "mesa ativa · 1 dedo move o ponteiro (botões = clique-arraste) · "
+                  "desenha: 2 toques ou SHIFT · borracha: 1 parado + outro 2 toques "
+                  "(modo) ou arrastar com botão dir. · 2 dedos: rola · "
+                  "afastar/juntar: zoom · 3 dedos: 1 no canto "
                   "+ 2 movendo = redimensiona/move · 3 toques rápidos: desfaz · "
                   "2 na lateral + 3o vertical: sai",
                   11, (0, 0.9, 0.9, 0.4), align="center")

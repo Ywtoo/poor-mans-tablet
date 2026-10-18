@@ -1,7 +1,7 @@
-"""Single/two-finger touch machine: pointer hover, drawing triggers (left
-button, quick double-tap hold, Shift held, CapsLock), momentary eraser (right
-button) and the persistent eraser MODE toggled by "one finger still + the
-other taps twice quickly"."""
+"""Single/two-finger touch machine: pointer hover, drawing triggers (quick
+double-tap hold, Shift held, CapsLock), pad buttons as plain click-drag,
+momentary eraser (right button held) and the persistent eraser MODE toggled by
+"one finger still + the other taps twice quickly"."""
 import math
 
 from .config import caps_on, notify
@@ -142,10 +142,9 @@ class Drawing:
                         p[0] - self.stroke["position"][0],
                         p[1] - self.stroke["position"][1])
                 self.stroke["position"] = p
-            # "Drawing trigger": explicit intent to use the pen tool (Krita,
-            # Inkscape, etc.).  A plain button press alone is NOT enough —
-            # that is treated as a pointer click-drag so the cursor stays
-            # visible while dragging windows, selecting text, etc.
+            # "Drawing trigger": explicit intent to paint rather than point.
+            # A plain pad button press is NOT enough — that becomes a normal
+            # click-drag so windows move and text selects as expected.
             drawing_trigger = (caps_on() or shift_held
                                or self.stroke["hold_locked"])
             if drawing_trigger:
@@ -153,8 +152,8 @@ class Drawing:
                     p[0], p[1], True,
                     self.button_state["right"] or self.eraser_mode)
             else:
-                # Pointer mode: stay on BTN_TOOL_MOUSE so the system cursor
-                # remains visible; forward button state as real BTN_LEFT/RIGHT.
+                # Pointer mode: the device is always in proximity, so the
+                # system cursor stays visible; pad buttons become BTN_LEFT/RIGHT.
                 self.tablet.cursor_frame(
                     p[0], p[1],
                     left=self.button_state["left"],
