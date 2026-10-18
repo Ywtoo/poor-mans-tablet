@@ -6,7 +6,7 @@ the system as a pointer with mouse buttons. Draw, erase, scroll, pinch-zoom and
 undo without lifting your hands from the pad.
 
 Portuguese version: [README.pt-BR.md](README.pt-BR.md) · architecture notes:
-[docs/ARQUITETURA.md](docs/ARQUITETURA.md) (PT)
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 It is a userspace daemon — no kernel module, no compositor patch, no fork of
 libinput. Your existing `deviceName`/`NaturalScroll` settings are respected.
@@ -203,7 +203,7 @@ tests/test_gesture_scroll.py real tests (no hardware)
 tests/gesturepad.py          fake pad with a full scenario, for manual E2E
 tests/fakepad.py             fake pad with a repeated stroke, for manual E2E
 requirements.txt             Python dependencies
-docs/ARQUITETURA.md          architecture notes (Portuguese)
+docs/ARCHITECTURE.md         architecture notes
 ```
 
 Installed as: `~/.local/lib/touchpad-tablet/{tt/, calib_overlay.py}` +

@@ -1,6 +1,4 @@
-# Arquitetura touchpad-tablet
-
-> English now; the Portuguese version lives in `README.pt-BR.md` prose + git history.
+# touchpad-tablet architecture
 
 ```
 user (systemd --user)
