@@ -1,7 +1,7 @@
 """Behaviour tests for the pieces below the gestures: the protocol B frame
 parser (tt.devices.fingers), the screen mapping and button sequence of the virtual
-pointer (tt.devices.pointer), the pad-aspect fitting and the spawning of the
-area overlay (tt.overlay).
+pointer (tt.devices.pointer), the pad-aspect fitting, the spawning of the
+area overlay (tt.ui.overlay) and the `sg input` permission bridge (tt.cli).
 
     python3 -m unittest discover -s tests -t tests -v
 
@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from evdev import AbsInfo, InputEvent, ecodes
 
+from tt import cli
 from tt.devices.fingers import FingerTracker
 from tt.devices.pointer import Pointer
 from tt.geometry import fit_to_pad_aspect
@@ -316,6 +317,67 @@ class OverlaySpawning(unittest.TestCase):
         guide.stop()
         self.assertTrue(self.spawned[0].terminated)
 
+
+class PermissionBridge(unittest.TestCase):
+    """`sg input` is only the bridge until the input group is active in this
+    login. A system with no such group must still start the daemon rather than
+    die on a KeyError inside the toggle."""
+
+    def setUp(self):
+        import grp
+        self.saved = {"getgrnam": grp.getgrnam, "getgroups": os.getgroups,
+                      "subprocess": cli.subprocess, "needs_sg": cli._needs_sg,
+                      "run_dir": cli.RUN_DIR, "log": cli.LOG_FILE}
+        self.addCleanup(self._restore)
+        self.groups = []
+        os.getgroups = lambda: list(self.groups)
+
+    def _restore(self):
+        import grp
+        grp.getgrnam = self.saved["getgrnam"]
+        os.getgroups = self.saved["getgroups"]
+        cli.subprocess = self.saved["subprocess"]
+        cli._needs_sg = self.saved["needs_sg"]
+        cli.RUN_DIR = self.saved["run_dir"]
+        cli.LOG_FILE = self.saved["log"]
+
+    def _stub_group(self, gid, exists=True):
+        import grp
+
+        def getgrnam(name):
+            if not exists or name != "input":
+                raise KeyError(name)
+            return types.SimpleNamespace(gr_gid=gid)
+        grp.getgrnam = getgrnam
+
+    def test_already_in_the_group_starts_directly(self):
+        self._stub_group(999)
+        self.groups = [1000, 999]
+        self.assertFalse(cli._needs_sg())
+
+    def test_outside_the_group_needs_the_bridge(self):
+        self._stub_group(999)
+        self.groups = [1000]
+        self.assertTrue(cli._needs_sg())
+
+    def test_no_input_group_at_all_is_not_a_failure(self):
+        self._stub_group(0, exists=False)
+        self.assertFalse(cli._needs_sg())
+
+    def test_spawn_serve_builds_the_command_from_the_answer(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cli.RUN_DIR = Path(tmp.name)
+        cli.LOG_FILE = Path(tmp.name, "daemon.log")
+        started = []
+        cli.subprocess = types.SimpleNamespace(
+            Popen=lambda cmd, **_kwargs: started.append(cmd))
+        cli._needs_sg = lambda: True
+        self.assertTrue(cli.spawn_serve())
+        self.assertEqual(started[-1][:2], ["sg", "input"])
+        cli._needs_sg = lambda: False
+        self.assertTrue(cli.spawn_serve())
+        self.assertEqual(started[-1][-1], "serve")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

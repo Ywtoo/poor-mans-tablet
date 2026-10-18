@@ -7,22 +7,30 @@ import subprocess
 import sys
 import time
 
-from .settings import (LOG_FILE, RUN_DIR, load_cfg, notify, running_pid,
-                       save_cfg)
+from .settings import (LOG_FILE, RUN_DIR, installed_version, load_cfg,
+                       notify, running_pid, save_cfg)
+
+
+def _needs_sg():
+    """True when the pad needs the `input` group and this process is not in it
+    yet (nobody logged out after root_setup.sh). No such group = no bridge."""
+    try:
+        import grp
+    except ImportError:
+        return False
+    try:
+        return grp.getgrnam("input").gr_gid not in os.getgroups()
+    except KeyError:
+        return False
 
 
 def spawn_serve():
     RUN_DIR.mkdir(parents=True, exist_ok=True)
     log = open(LOG_FILE, "ab")
     me = f"{sys.executable} {os.path.abspath(sys.argv[0])} serve"
+    cmd = ["sg", "input", "-c", me] if _needs_sg() else shlex.split(me)
     try:
-        import grp
-        if grp.getgrnam("input").gr_gid in os.getgroups():
-            subprocess.Popen(shlex.split(me), stdout=log, stderr=log,
-                             start_new_session=True)
-        else:
-            subprocess.Popen(["sg", "input", "-c", me], stdout=log, stderr=log,
-                             start_new_session=True)
+        subprocess.Popen(cmd, stdout=log, stderr=log, start_new_session=True)
     except Exception as e:
         notify(f"failed to start: {e}")
         return False
@@ -87,6 +95,8 @@ def main(argv=None):
         recalibrate()
     elif action == "reselect":
         reselect()
+    elif action == "version":
+        print(installed_version())
     elif action == "status":
         pid = running_pid()
         print(f"tablet running pid={pid}" if pid else "tablet stopped")

@@ -23,6 +23,11 @@ rm -rf "$HOME/.local/lib/poor-mans-tablet/tt"
 cp -r "$SRC/src/tt" "$HOME/.local/lib/poor-mans-tablet/tt"
 find "$HOME/.local/lib/poor-mans-tablet/tt" -name __pycache__ -type d -prune -exec rm -rf {} +
 
+# The version the installed code reports (`poor-mans-tablet version`). Written
+# from the checkout, because the installed copy is not a git repo.
+git -C "$SRC" describe --tags --always > "$HOME/.local/lib/poor-mans-tablet/tt/VERSION" 2>/dev/null \
+  || echo unknown > "$HOME/.local/lib/poor-mans-tablet/tt/VERSION"
+
 # `sg input` is the bridge while the user has not logged out/in again after the
 # usermod. The binary path differs across distros, so resolve it instead of
 # hardcoding /usr/bin/sg.
@@ -58,6 +63,13 @@ systemctl --user restart poor-mans-tablet
 
 if ! id -nG "$USER" | grep -qw input; then
   echo "WARNING: run 'pkexec ./root_setup.sh' once and log out/in (input group)."
+fi
+
+# The unit restart does not touch the detached `serve` child: a tablet session
+# that is ON keeps running the code it started with.
+if "$HOME/.local/bin/poor-mans-tablet" status >/dev/null 2>&1; then
+  echo "NOTE: the tablet is ON, and that session still runs the previous code."
+  echo "      Toggle it off/on (Ctrl+Alt+Shift+T) or run 'poor-mans-tablet reselect'."
 fi
 
 echo "Installed. Shortcut: Ctrl+Alt+Shift+T  |  reset area: poor-mans-tablet calibrate"

@@ -13,6 +13,10 @@ PID_FILE = RUN_DIR / "tablet.pid"
 CALIB_FILE = RUN_DIR / "calib.json"
 LOG_FILE = RUN_DIR / "daemon.log"
 OVERLAY = Path(__file__).resolve().parent.parent / "calib_overlay.py"
+# install.sh writes this marker next to the package, from `git describe --tags`,
+# so `poor-mans-tablet version` reports the code that is installed rather than
+# whatever the checkout happens to say.
+VERSION_FILE = Path(__file__).resolve().parent / "VERSION"
 
 APP_ID = "dev.gabriel.poormans"
 DEBUG = bool(os.environ.get("TT_DEBUG"))
@@ -123,6 +127,21 @@ def running_pid():
     except (ValueError, ProcessLookupError, PermissionError, OSError):
         PID_FILE.unlink(missing_ok=True)
         return None
+
+
+def installed_version():
+    """Version of the code actually running: the marker install.sh wrote next
+    to the package, or `git describe` when running from a checkout."""
+    if VERSION_FILE.exists():
+        return VERSION_FILE.read_text().strip()
+    root = Path(__file__).resolve().parents[2]
+    try:
+        described = subprocess.run(
+            ["git", "-C", str(root), "describe", "--tags", "--always"],
+            capture_output=True, text=True, timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        described = ""
+    return described or "unknown"
 
 
 def caps_on():
