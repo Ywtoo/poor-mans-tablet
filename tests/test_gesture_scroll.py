@@ -3,21 +3,24 @@ wheel/keyboard devices.
 
     python3 -m unittest discover -s tests -t tests -v
 
-These cover the parts that are pure logic (gesture classification and event
-signs). tests/fakepad.py and tests/gesturepad.py stay for manual end-to-end
+These cover the parts that are pure logic: gesture classification, the event
+signs handed to the wheel, and where the scroll direction comes from.
+tests/fakepad.py and tests/gesturepad.py stay for manual end-to-end
 runs against the real compositor, since nothing here can assert what KWin does.
 """
 import math
+import os
 import random
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from evdev import ecodes
+from evdev import AbsInfo, ecodes
 
-from tt import synthetic_input
+from tt import device_detection, synthetic_input
 from tt.gesture_scroll import SCROLL_SETTLE_DELAY, Scroll
 
 PAD_X, PAD_Y = 3209, 2097
@@ -296,6 +299,111 @@ class PinchHoldsControl(unittest.TestCase):
         self.assertTrue(dev.ctrl_held)
         dev.close()
         self.assertFalse(dev.ctrl_held)
+
+
+class StubNode:
+    """Minimal stand-in for evdev.InputDevice: enough for capability probing."""
+
+    def __init__(self, name, keys=(), mt=True):
+        self.name = name
+        self._keys = list(keys)
+        self._mt = mt
+
+    def capabilities(self):
+        return {ecodes.EV_KEY: self._keys}
+
+    def absinfo(self, axis):
+        if not self._mt:
+            raise OSError(22, "Invalid argument")   # what the kernel answers
+        return AbsInfo(0, 0, 3209, 0, 0, 160)
+
+    def close(self):
+        pass
+
+
+FINGERS = (ecodes.BTN_TOOL_FINGER, ecodes.BTN_TOOL_DOUBLETAP,
+           ecodes.BTN_TOOL_TRIPLETAP)
+
+
+class PadDetection(unittest.TestCase):
+    """Detection must not need a config edit on a pad that is not the ELAN one
+    this project started on — but it must still skip touchscreens, keyboards
+    and the virtual nodes the app itself creates."""
+
+    def test_pads_are_recognised_by_capability_not_by_vendor(self):
+        for name in ("ACME Generic Device",                     # no brand hint
+                     "DLL0755:01 06CB:76AF Touchpad",
+                     "SynPS/2 Synaptics TouchPad",
+                     "Apple Internal Keyboard / Trackpad"):
+            node = StubNode(name, keys=FINGERS)
+            with self.subTest(name=name):
+                self.assertTrue(device_detection._looks_like_pad(node))
+
+    def test_non_pads_are_rejected(self):
+        cases = {
+            "touchscreen": StubNode("ELAN Touchscreen", keys=FINGERS),
+            "keyboard": StubNode("AT Translated Set 2 keyboard"),
+            "own virtual node": StubNode("Touchpad-Tablet-Virtual",
+                                         keys=FINGERS),
+            "no MT axes": StubNode("Elan Unknown", keys=FINGERS, mt=False),
+            "MT without finger tools": StubNode("Elan Weird", keys=()),
+        }
+        for label, node in cases.items():
+            with self.subTest(case=label):
+                self.assertFalse(device_detection._looks_like_pad(node))
+
+    def test_explicit_pad_names_outrank_brand_hints(self):
+        rank = device_detection._name_rank
+        self.assertGreater(rank(StubNode("Some Vendor Touchpad")),
+                           rank(StubNode("ELAN SMBus")))
+        self.assertGreater(rank(StubNode("ELAN SMBus")),
+                           rank(StubNode("ACME Generic Device")))
+
+
+class NaturalScrollFollowsTheSystem(unittest.TestCase):
+    """The wheel direction must be what the desktop was set to, for the pad in
+    use. The first version took the last naturalscroll= line in kcminputrc,
+    whichever device it belonged to."""
+
+    def kde(self, text, wanted):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "kcminputrc").write_text(text)
+            saved = os.environ.get("XDG_CONFIG_HOME")
+            os.environ["XDG_CONFIG_HOME"] = d
+            try:
+                return synthetic_input._kde_natural_scroll(wanted)
+            finally:
+                if saved is None:
+                    os.environ.pop("XDG_CONFIG_HOME", None)
+                else:
+                    os.environ["XDG_CONFIG_HOME"] = saved
+
+    def test_each_device_gets_its_own_setting(self):
+        text = ("[Libinput][1][1][Touchpad-Tablet-Virtual]\nNaturalScroll=true\n"
+                "[Libinput][1267][228][Elan Touchpad]\nNaturalScroll=false\n"
+                "[Libinput][1165][4129][ITE Tech Device(1)]\nNaturalScroll=true\n")
+        self.assertIs(self.kde(text, "ELAN Touchpad"), False)
+        self.assertIs(self.kde(text, "ite tech device(1)"), True)
+
+    def test_our_own_virtual_device_never_decides(self):
+        """KDE writes a section for the uinput node we create; it has no say."""
+        text = ("[Libinput][1][1][Touchpad-Tablet-Virtual]\nNaturalScroll=true\n"
+                "[Libinput][1739][32980][Synaptics Thing]\nNaturalScroll=false\n")
+        self.assertIs(self.kde(text, "a pad not in the file"), False)
+
+    def test_missing_file_leaves_the_question_open(self):
+        """None means "this desktop did not answer", so the caller can try the
+        next one instead of silently assuming a direction."""
+        with tempfile.TemporaryDirectory() as d:
+            saved = os.environ.get("XDG_CONFIG_HOME")
+            os.environ["XDG_CONFIG_HOME"] = d
+            try:
+                self.assertIsNone(synthetic_input._kde_natural_scroll("pad"))
+            finally:
+                if saved is None:
+                    os.environ.pop("XDG_CONFIG_HOME", None)
+                else:
+                    os.environ["XDG_CONFIG_HOME"] = saved
 
 
 if __name__ == "__main__":

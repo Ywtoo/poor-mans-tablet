@@ -12,7 +12,7 @@ fi
 # metade (ponteiro desalinhado / sem serviço residente e sem overlay).
 missing=""
 python3 -c "import Xlib.display" 2>/dev/null || missing+=" python3-xlib"
-python3 -c "import gi; gi.require_version('Gtk','3.0')" 2>/dev/null || missing+=" pygobject3"
+python3 -c "import gi; gi.require_version('Gtk','3.0')" 2>/dev/null || missing+=" PyGObject+GTK3 (python3-gobject/gtk3)"
 [ -n "$missing" ] && echo "AVISO: faltando:$missing — o mapeamento pode cair em 1920x1080 e o serviço 'run' (atalho + sobreposição) não sobe." >&2
 command -v notify-send >/dev/null || echo "AVISO: notify-send ausente (pacote libnotify) — você não verá nenhuma mensagem de liga/desliga." >&2
 

@@ -1,6 +1,7 @@
 """Auxiliary synthetic devices: a wheel device for scrolling and a keyboard
 device for the Ctrl+Z undo pulse and pinch zoom (Ctrl+wheel)."""
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -18,31 +19,70 @@ SCROLL_VERTICAL_SCALE   = 2400   # hi-res units per full pad-height sweep at 1x
 SCROLL_HORIZONTAL_SCALE = 1800   # hi-res units per full pad-width sweep at 1x
 
 
-def _natural_scroll():
+def _kde_natural_scroll(device_name=None):
     """KWin stores per-device libinput options in kcminputrc sections like
-    [Libinput][1267][228][Elan Touchpad] NaturalScroll=true. True = content
-    follows the fingers (plasma default); fall back to True when unset."""
+    [Libinput][1267][228][Elan Touchpad] NaturalScroll=true. Returns None when
+    the file or a matching section is absent (i.e. not a KDE session)."""
     cfg = Path(os.environ.get("XDG_CONFIG_HOME",
                               str(Path.home() / ".config"))) / "kcminputrc"
     try:
         text = cfg.read_text()
     except OSError:
-        return True
-    natural = True
+        return None
+    wanted = (device_name or "").lower()
+    section = ""
+    match = fallback = None
     for line in text.splitlines():
-        low = line.strip().lower()
-        if low.startswith("naturalscroll="):
-            natural = low.split("=", 1)[1].strip() in ("true", "1", "yes")
-    return natural
+        line = line.strip()
+        if line.startswith("["):
+            parts = [p.strip() for p in line.strip("[]").split("][")]
+            section = parts[-1].lower() if parts else ""
+            continue
+        if not line.lower().startswith("naturalscroll="):
+            continue
+        value = line.split("=", 1)[1].strip().lower() in ("true", "1", "yes")
+        if wanted and section == wanted:
+            match = value
+        elif "virtual" not in section:      # never trust our own uinput node
+            fallback = value
+    return match if match is not None else fallback
+
+
+def _gsettings_natural_scroll():
+    """GSettings-based desktops (GNOME, Cinnamon, ...). None if unavailable —
+    which is also the case in a service without a session bus."""
+    try:
+        out = subprocess.run(["gsettings", "get",
+                              "org.gnome.desktop.peripherals.touchpad",
+                              "natural-scroll"],
+                             capture_output=True, text=True, timeout=2.0).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    value = out.strip().strip("'")
+    return True if value == "true" else False if value == "false" else None
+
+
+def _natural_scroll(device_name=None):
+    """Which way the system wants scrolling: True = content follows the
+    fingers. Returns (value, source) so the log says where it came from; the
+    default when nothing answers is natural, the plasma/gnome default."""
+    for source, read in (("kcminputrc",
+                          lambda: _kde_natural_scroll(device_name)),
+                         ("gsettings", _gsettings_natural_scroll)):
+        value = read()
+        if value is not None:
+            return value, source
+    return True, "padrão"
 
 
 class SyntheticInput:
     """Synthetic wheel (scroll) + keyboard pulse (Ctrl+Z) + pinch zoom."""
 
-    def __init__(self):
-        self.natural = _natural_scroll()
+    def __init__(self, pad_name=None):
+        self.natural, source = _natural_scroll(pad_name)
         print(f"scroll: {'natural' if self.natural else 'invertido'} "
-              "(configuração do sistema)", flush=True)
+              f"(configuração do sistema: {source}; "
+              f"pad={pad_name or '?'})", flush=True)
         scroll_caps = {ecodes.EV_REL: [
             (ecodes.REL_WHEEL, AbsInfo(0, -20, 20, 0, 0, 1)),
             (ecodes.REL_WHEEL_HI_RES, AbsInfo(0, -12000, 12000, 0, 0,

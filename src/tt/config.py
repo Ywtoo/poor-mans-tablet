@@ -18,7 +18,9 @@ APP_ID = "dev.gabriel.touchpadtablet"
 DEBUG = bool(os.environ.get("TT_DEBUG"))
 
 DEFAULT_CFG = {
-    "deviceName": "elan touchpad",
+    # Empty = detect the touchpad from its capabilities. Set a substring of
+    # the device name only if detection picks the wrong node.
+    "deviceName": "",
     "screen": {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0},
     "invertX": False,
     "invertY": False,

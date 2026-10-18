@@ -4,9 +4,13 @@
 # ~/.local/lib/touchpad-tablet, não cria venv nem empacota nada. Prefira os
 # pacotes da distro (instalam os bindings nativos já compilados):
 #
-#   Fedora/Nobara:  sudo dnf install python3-evdev python3-xlib pygobject3 libnotify
-#   Debian/Ubuntu:  sudo apt install python3-evdev python3-xlib python3-gi libnotify-bin
-#   Arch:           sudo pacman -S python-evdev python-xlib python-gobject libnotify
+#   Fedora/Nobara:  sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
+#   Debian/Ubuntu:  sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 libnotify-bin
+#   Arch:           sudo pacman -S python-evdev python-xlib python-gobject gtk3 libnotify
+#
+# (gtk3 não é opcional: é de lá os typelibs Gtk-3.0/Gdk-3.0/GdkX11-3.0 que a
+#  sobreposição pede. Em Fedora o nome do PyGObject é python3-gobject — o antigo
+#  "pygobject3" não existe mais.)
 #
 # Via pip (só se não houver pacote da distro; PyGObject exige headers de
 # gobject-introspection no sistema para compilar):

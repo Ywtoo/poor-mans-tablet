@@ -95,9 +95,12 @@ def reselect():
 # ---------------------------------------------------------------- serve loop
 def serve():
     cfg = load_cfg()
-    pad = device_detection.find_pad(cfg["deviceName"].lower())
+    pad = device_detection.find_pad(cfg["deviceName"])
     if pad is None:
-        notify("Touchpad not found or no access (input group?)", timeout=5000)
+        print("serve: no touchpad found; MT nodes seen:",
+              device_detection.mt_device_names(), flush=True)
+        notify("Touchpad not found or no access (input group?) — "
+               "daemon.log lists the devices seen", timeout=5000)
         sys.exit(1)
 
     x_axis, y_axis = device_detection.pad_ranges(pad)
@@ -112,7 +115,7 @@ def serve():
         screen_area, pad_aspect, screen_width, screen_height)
     tablet = VirtualTablet(x_axis, y_axis, cfg, screen_area,
                            (screen_width, screen_height))
-    synthetic_input = SyntheticInput()
+    synthetic_input = SyntheticInput(pad.name)
 
     def commit_area(new_area):
         fresh = load_cfg()
@@ -200,7 +203,9 @@ def serve():
     push_state()
     overlay.start()
 
-    print(f"tablet ON pid={os.getpid()} pad={pad.path} area={screen_area} "
+    print(f"tablet ON pid={os.getpid()} pad={pad.path} ({pad.name}, "
+          f"{'deviceName' if cfg['deviceName'] else 'auto'}) "
+          f"area={screen_area} "
           f"wayland={wayland}", flush=True)
     print("1 finger: pointer (pad buttons = click-drag) · draw: double-tap hold / "
           "Shift / CapsLock · "
@@ -403,7 +408,7 @@ def pad_gesture_watch_loop():
     last_fire = 0.0
     while not KEYBOARD_STOP.is_set():
         if pad is None:
-            pad = device_detection.find_pad(cfg["deviceName"].lower())
+            pad = device_detection.find_pad(cfg["deviceName"])
             if pad is None:
                 KEYBOARD_STOP.wait(3)
                 continue

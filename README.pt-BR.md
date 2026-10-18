@@ -1,0 +1,223 @@
+# touchpad-tablet — versão em português
+
+Versão em inglês (para publicação): [README.md](README.md)
+
+Transforma o touchpad do notebook em **mesa digitalizadora**: um atalho liga, e o
+pad inteiro mapeia um retângulo da tela com **posição absoluta**, apresentado ao
+sistema como um ponteiro com botões de mouse. Desenhar, apagar, rolar, dar zoom de
+pinça e desfazer sem tirar a mão do pad.
+
+É um daemon de userspace — sem módulo de kernel, sem patch no compositor, sem
+fork do libinput. Suas configurações de `deviceName`/`NaturalScroll` são
+respeitadas.
+
+## Como usar
+
+- `Ctrl+Alt+Shift+T` liga/desliga (daemon residente lê os teclados via evdev;
+  também há D-Bus `dev.gabriel.touchpadtablet` → `Toggle` se preferir atalho do
+  sistema).
+- `Ctrl+Alt+Shift+R` reseta a área mapeada (volta ao tamanho máximo).
+- Não existe "arrastar retângulo" para escolher a área: ela vem de
+  `~/.config/touchpad-tablet.json` e se ajusta **pelo gesto de 3 dedos com
+  âncora no canto** do pad (tamanho e posição, proporção física do pad travada).
+- Com a mesa ON o touchpad físico para de responder: o daemon segura o pad em
+  modo exclusivo (`EVIOCGRAB`) para o libinput não brigar com os gestos.
+- A sobreposição azul da área só aparece no **Wayland**; em X11 é ignorada
+  (você continua desenhando, só sem o guia).
+
+No modo mesa:
+
+| Ação | Efeito |
+|---|---|
+| 1 dedo deslizando | **move o ponteiro do mouse** (o cursor nunca some, nem no meio do traço) |
+| **botão esquerdo do pad** + dedo | **clique-arraste normal** (janela, seleção de texto) — NÃO desenha |
+| **2 toques rápidos** e segurar o dedo no 2º | desenha enquanto o dedo ficar em cima |
+| segurar o **Shift** (como para fazer maiúscula) | enquanto segurado, qualquer toque desenha direto; soltou, para. **CapsLock ON** faz o mesmo em modo contínuo |
+| **1 dedo parado + o outro dando 2 toques rápidos** | alterna o **MODO BORRACHA** (escrever ↔ apagar, persistente; notificação avisa). No modo borracha, tudo que você desenha apaga |
+| **botão direito do pad** + dedo | **apagar momentâneo**: arraste com o botão direito = borracha enquanto o dedo estiver em cima (só em app que apaga com botão direito; Krita/GIMP no modo lápis ignoram) |
+| **2 dedos arrastando juntos** | **rola a página** (mesma direção do sistema: dedo descendo = página pra baixo; vertical e horizontal) |
+| **2 dedos afastando/juntando** | **zoom** (envia Ctrl+roda pro app focado — navegador, PDF, Krita) |
+| 3 dedos: **1 parado num dos 4 cantos + os outros 2 afastando/juntando** | redimensiona a área mapeada (o dedo do canto só habilita o gesto; quem manda são os 2 que se movem) |
+| 3 dedos: **âncora no canto + os outros 2 deslizando juntos** | move a área mapeada |
+| **toque rápido com 3 dedos** | **desfazer** (envia Ctrl+Z pro app focado) |
+| **2 dedos na mesma lateral (esq. ou dir.) + 3º descendo/subendo** | liga/desliga a mesa (funciona até com ela desligada; os 2 da lateral podem tremer) |
+| 4 dedos | desliga (saída de emergência) |
+
+## Compatibilidade e requisitos
+
+Testado em **KDE Plasma 6 / Wayland**, uma tela só, touchpad ELAN I2C
+(`Elan Touchpad`), Nobara/Fedora. O que isso significa em outras máquinas:
+
+- **Touchpad**: qualquer pad com protocolo B que reporte ferramentas de dedo é
+  achado automaticamente — sem editar config. Telas de toque, teclados e os
+  nodes virtuais do próprio app são ignorados. Se a detecção escolher o node
+  errado, ponha `deviceName` com uma parte do nome (o log lista o que foi visto).
+- **Apps de desenho**: é um ponteiro comum, então aceita o que aceita mouse. Não
+  envia pressão/distância, então curvas de pressão do Krita/Inkscape precisam
+  ignorar "caneta" ou usar pincel tamanho mouse.
+- **Desktop**: atalho, gestos e rolagem independem do DE. A sobreposição azul
+  precisa de X11 + GTK3: em sessão Wayland ela roda via XWayland, e em X11 puro
+  você fica sem o guia.
+- **Direção da rolagem** vem da sua configuração: `NaturalScroll` por device do
+  KDE (`kcminputrc`), senão GNOME/GSettings
+  (`org.gnome.desktop.peripherals.touchpad natural-scroll`), senão natural.
+- **Uma tela por vez**: a área é fração do retângulo do compositor; multi-monitor
+  não é suportado.
+- Pacotes: `python3-evdev` (obrigatório — lê o pad e cria os devices uinput),
+  `python3-xlib` (tamanho da tela; sem ele o mapeamento cai no chute 1920x1080 e
+  o cursor fica desalinhado), PyGObject + GTK3 (os typelibs
+  `Gtk-3.0`/`GdkX11-3.0`: serviço `run` residente e sobreposição), `libnotify`
+  (`notify-send`; sem ele você não vê nenhuma mensagem). Veja `requirements.txt`
+  para os equivalentes via pip.
+
+## Instalação
+
+```
+# Fedora / Nobara
+sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
+# Debian / Ubuntu
+sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 libnotify-bin
+# Arch
+sudo pacman -S python-evdev python-xlib python-gobject gtk3 libnotify
+
+pkexec ./root_setup.sh      # uma vez: módulo uinput + grupo input + /dev/uinput
+./install.sh                # pacote em ~/.local/lib, shim em ~/.local/bin, serviço
+```
+
+`root_setup.sh` carrega e persiste o módulo `uinput`, te coloca no grupo `input`
+e libera `/dev/uinput`. O grupo só vale no próximo login — até lá o `install.sh`
+liga o serviço por `sg input`, então funciona imediatamente. O `install.sh` avisa
+qual dependência falta em vez de instalar pela metade.
+
+Depois: `touchpad-tablet toggle`, ou `Ctrl+Alt+Shift+T` com o serviço de usuário
+rodando (`systemctl --user status touchpad-tablet`).
+
+Para remover: `./uninstall.sh` (`--purge` apaga a config também). Ele de propósito
+não desfaz a parte root — imprime como desfazer.
+
+## Como funciona (gestos + módulos)
+
+O protocolo MT do kernel (protocolo B) reporta cada dedo num "slot" separado
+(`ABS_MT_SLOT` + `TRACKING_ID` + `POSITION_X/Y`). O libinput só entende
+rolagem/tap/etc. — o conjunto de gestos dele é fixo no código, não dá para
+adicionar gestos personalizados por fora; por isso o daemon lê os eventos
+**crus** e calcula tudo diretamente: rolagem = movimento do centroide de 2 dedos;
+redimensionar/mover a área = com 3 dedos, o dedo parado dentro da zona de um dos
+4 cantos funciona como âncora (só habilita o gesto) e os **2 dedos que se movem**
+ditam tudo: a distância entre eles escala a área e o ponto médio deles desloca a
+área. Liga/desliga = checagem a cada frame, sem máquina de estados: com 3 dedos
+em contato, se 2 estão na banda lateral (35% junto da esquerda OU da direita —
+podem tremer) e o terceiro varreu ≥35% da altura a contar de onde encostou (em
+até 2,5 s), dispara.
+
+A saída são três dispositivos virtuais uinput:
+
+- **`Touchpad-Tablet-Virtual`** — o ponteiro absoluto: `ABS_X/Y` (0..32767,
+  `resolution=160`) + `BTN_LEFT/BTN_RIGHT/BTN_MIDDLE`. Desenhar é mover com
+  `BTN_LEFT` pressionado; apagar momentâneo é mover com `BTN_RIGHT`. **Não** usa
+  mais as ferramentas de caneta (`BTN_TOOL_PEN/RUBBER/MOUSE`,
+  `ABS_PRESSURE/DISTANCE`): sair e re-entrar em proximidade dessas ferramentas
+  era o que fazia o KWin apagar o cursor visível no meio do traço.
+- **`Touchpad-Tablet-Scroll`** — só `REL_WHEEL`/`REL_HWHEEL` (+`_HI_RES`, 120
+  unidades por clique) para rolagem e para a pinça.
+- **`Touchpad-Tablet-Keys`** — um teclado que aperta Ctrl+Z no toque de 3 dedos e
+  segura o **Ctrl** durante a pinça.
+
+Tudo dispositivo virtual: nada é injetado em processo de outro app.
+
+A pinça mantém o Ctrl **segurado** o gesto inteiro e espera ~35 ms antes da
+primeira roda, porque o cliente Wayland recebe o estado dos modificadores por um
+evento assíncrono (`wl_keyboard.modifiers`) — sem essa pausa a roda é lida como
+rolagem comum e o navegador não dá zoom no PDF.
+
+Pinça e rolagem são os mesmos 2 dedos, então o classificador decide **a cada
+frame** com janelas curtas que decaem: fluxo líquido com sinal do spread
+dominando → zoom; movimento do centroide dominando → rolagem. A decisão usa uma
+cópia passa-baixa dos sinais (o treme-treme se cancela porque a janela do spread
+é assinada); a saída da rolagem continua com os deltas crus, então o travel de
+rolagem ajustado não muda por acidente.
+
+O código é modular (pacote `tt`), cada parte independente:
+
+- `tt/config.py` — settings, caminhos, notify, pid/calib, CapsLock
+- `tt/device_detection.py` — acha o touchpad pelas capacidades (com `deviceName`
+  de override), as faixas dos eixos, o tamanho da tela, a checagem Wayland e a
+  matemática da área com a proporção do pad
+- `tt/multitouch.py` — parser do protocolo B (slot/tracking id/posição) que gera
+  os quadros de dedos ao vivo (serve e watcher)
+- `tt/virtual_tablet.py` — o que move na tela: uinput de ponteiro absoluto;
+  `draw_frame()` é mover com o botão esquerdo pressionado, `cursor_frame()` é
+  mover sozinho ou arrastar como clique
+- `tt/synthetic_input.py` — sintetizadores de roda (rolagem + zoom da pinça) e
+  teclado (Ctrl+Z), e a leitura da direção de rolagem do sistema
+- `tt/gesture_draw.py` — toque/traço/botões/modo borracha (1–2 dedos)
+- `tt/gesture_scroll.py` — rolagem de 2 dedos **e** pinça de zoom
+- `tt/gesture_resize_move_area.py` — redimensiona/move a área: 1 âncora no canto + 2 que se movem
+- `tt/gesture_undo.py` — toque rápido de 3 dedos = Ctrl+Z
+- `tt/gesture_power_toggle.py` — banda lateral + varredura vertical = liga/desliga
+- `tt/tablet_daemon.py` — ligar/desligar, serviço, CLI, laço de despacho dos gestos
+
+## Testes
+
+```
+python3 -m unittest discover -s tests -t tests -v
+```
+
+`unittest` puro (sem pytest, sem hardware, sem `/dev/uinput`): classificação
+pinça vs rolagem em formas reais de traço, os sinais emitidos no wheel (inclusive
+o `REL_HWHEEL`, que conta ao contrário no ABI do kernel), o Ctrl travado da
+pinça, a detecção do touchpad com devices falsos e a origem da direção de
+rolagem. Limites conhecidos estão escritos como teste
+(`test_documented_limitation_*`). `tests/fakepad.py` e `tests/gesturepad.py`
+continuam para rodar de ponta a ponta no compositor real — o que o KWin faz com
+os eventos não é testável aqui.
+
+## CLI
+
+```
+touchpad-tablet toggle       # liga/desliga (ou o atalho)
+touchpad-tablet status
+touchpad-tablet calibrate    # desliga e volta a área pro tamanho máximo (ajuste depois com 3 dedos)
+touchpad-tablet reselect     # idem, mas já religa a mesa
+```
+
+Não existe mais "selecionar área arrastando" — a área só se ajusta pelo gesto de
+3 dedos (a fase interativa do overlay ficou no código, `calib_overlay.py`, mas
+nada mais escreve `mode: "select"`).
+
+## Scripts
+
+- `install.sh` — instala/atualiza os arquivos e o serviço `touchpad-tablet.service`
+- `update.sh` — `git pull` (se houver remote) + `install.sh`
+- `uninstall.sh` — remove serviço e binários (use `--purge` p/ apagar a config)
+- `root_setup.sh` — parte root, roda uma vez
+
+## Estrutura
+
+```
+src/touchpad-tablet          launcher fino (acha o pacote tt/ e chama
+                             tt.tablet_daemon.main)
+src/tt/*.py                  módulos (lista acima)
+src/touchpad-tablet.old-backup  monolito antigo (backup, não é usado)
+src/calib_overlay.py         sobreposição GTK3/X11 (guia da área ativa; só Wayland)
+tests/test_gesture_scroll.py testes de verdade (sem hardware)
+tests/gesturepad.py          pad falso com cenário completo p/ E2E manual
+tests/fakepad.py             pad falso com stroke repetido p/ E2E manual
+requirements.txt             dependências de Python
+docs/ARQUITETURA.md          notas de arquitetura (português)
+```
+
+Instalado: `~/.local/lib/touchpad-tablet/{tt/, calib_overlay.py}` +
+shim `~/.local/bin/touchpad-tablet`.
+
+## Notas
+
+- Sem logout/login, o daemon usa `sg input` como ponte de permissão.
+- Shift segurado é lido pelo próprio serve (teclados abertos em modo leitura);
+  CapsLock via `/sys/class/leds/input*::capslock/brightness`.
+- Logs do daemon: `$XDG_RUNTIME_DIR/touchpad-tablet/daemon.log` (e
+  `overlay.log`). `TT_DEBUG=1` liga o despejo de eventos crus.
+- `install.sh` **copia** `src/tt` para `~/.local/lib` — mudar o repo sem rodar
+  `install.sh` de novo não muda nada no app que está rodando.
+- A área mapeada fica no config (`screen`), então sobrevive ao reboot e dá para
+  editar na mão.
