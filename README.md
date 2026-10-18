@@ -220,3 +220,7 @@ shim `~/.local/bin/touchpad-tablet`.
   running `install.sh` again changes nothing in the app that is running.
 - The mapped area is saved in the config (`screen`), so it survives a reboot and
   you can edit it by hand.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Gabriel Nascimento.
