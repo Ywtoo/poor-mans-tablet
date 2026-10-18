@@ -1,5 +1,5 @@
 """Hardware identification and detection: which touchpad (name + axis ranges),
-screen size, Wayland check (the blue area overlay only makes sense there) and
+screen size, session type (for the log and the overlay's X connection) and
 the mapped-area math that keeps the pad's physical aspect ratio."""
 import os
 import subprocess
@@ -184,31 +184,42 @@ def fit_to_pad_aspect(area, pad_aspect, screen_w, screen_h):
 
 
 class AreaOverlay:
-    """Spawns/kills the blue mapped-area overlay process. Only meaningful on
-    Wayland (X11 has no click-through full-screen overlay here: skipped)."""
+    """Spawns/kills the blue mapped-area overlay process. The overlay is a plain
+    X11 window (click-through through the SHAPE extension), so it appears on an
+    X11 session and on Wayland through XWayland. Where there is no X connection
+    at all it gives up after a few tries instead of respawning forever."""
 
-    def __init__(self, wayland):
-        self.wayland = wayland
+    MAX_CRASHES = 3
+
+    def __init__(self):
         self.proc = None
+        self.crashes = 0
 
     def _spawn(self):
-        if not self.wayland or not OVERLAY.exists() or self.proc is not None:
+        if (self.proc is not None or self.crashes >= self.MAX_CRASHES
+                or not OVERLAY.exists()):
             return
         try:
             refresh_display_env()
-            self.proc = subprocess.Popen(
-                [sys.executable, str(OVERLAY)],
-                stdout=open(RUN_DIR / "overlay.log", "ab"),
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
+            with open(RUN_DIR / "overlay.log", "ab") as log:
+                self.proc = subprocess.Popen(
+                    [sys.executable, str(OVERLAY)],
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
         except Exception as e:
             print("overlay failed:", e, flush=True)
 
     def ensure(self):
         if self.proc is not None and self.proc.poll() is not None:
-            print("overlay died; respawning", flush=True)
             self.proc = None
+            self.crashes += 1
+            if self.crashes >= self.MAX_CRASHES:
+                print(f"overlay: {self.crashes} exits in a row; giving up "
+                      "(the tablet works fine without the guide)", flush=True)
+            else:
+                print("overlay died; respawning", flush=True)
         self._spawn()
 
     def start(self):

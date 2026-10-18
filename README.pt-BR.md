@@ -22,8 +22,9 @@ respeitadas.
   âncora no canto** do pad (tamanho e posição, proporção física do pad travada).
 - Com a mesa ON o touchpad físico para de responder: o daemon segura o pad em
   modo exclusivo (`EVIOCGRAB`) para o libinput não brigar com os gestos.
-- A sobreposição azul da área só aparece no **Wayland**; em X11 é ignorada
-  (você continua desenhando, só sem o guia).
+- A guia azul da área é uma janela X11 comum: aparece numa sessão X11 e no
+  Wayland via XWayland. Numa sessão sem servidor X nenhum não há guia (o daemon
+  desiste depois de 3 quedas e a mesa continua funcionando).
 
 No modo mesa:
 
@@ -36,7 +37,7 @@ No modo mesa:
 | **1 dedo parado + o outro dando 2 toques rápidos** | alterna o **MODO BORRACHA** (escrever ↔ apagar, persistente; notificação avisa). No modo borracha, tudo que você desenha apaga |
 | **botão direito do pad** + dedo | **apagar momentâneo**: arraste com o botão direito = borracha enquanto o dedo estiver em cima (só em app que apaga com botão direito; Krita/GIMP no modo lápis ignoram) |
 | **2 dedos arrastando juntos** | **rola a página** (mesma direção do sistema: dedo descendo = página pra baixo; vertical e horizontal) |
-| **2 dedos afastando/juntando** | **zoom** (envia Ctrl+roda pro app focado — navegador, PDF, Krita) |
+| **2 dedos afastando/juntando** | **zoom** — o próprio daemon aperta o Ctrl, sua mão nunca sai do pad. Dá zoom onde Ctrl+roda dá zoom (navegador, PDF, Krita) |
 | 3 dedos: **1 parado num dos 4 cantos + os outros 2 afastando/juntando** | redimensiona a área mapeada (o dedo do canto só habilita o gesto; quem manda são os 2 que se movem) |
 | 3 dedos: **âncora no canto + os outros 2 deslizando juntos** | move a área mapeada |
 | **toque rápido com 3 dedos** | **desfazer** (envia Ctrl+Z pro app focado) |
@@ -45,8 +46,11 @@ No modo mesa:
 
 ## Compatibilidade e requisitos
 
-Testado em **KDE Plasma 6 / Wayland**, uma tela só, touchpad ELAN I2C
-(`Elan Touchpad`), Nobara/Fedora. O que isso significa em outras máquinas:
+Uma máquina só rodou isso até hoje: **KDE Plasma 6 / Wayland**, uma tela,
+touchpad ELAN I2C (`Elan Touchpad`), Nobara/Fedora. A lista separa o que o código
+faz do que ninguém olhou ainda.
+
+**Do que o projeto não depende:**
 
 - **Touchpad**: qualquer pad com protocolo B que reporte ferramentas de dedo é
   achado automaticamente — sem editar config. Telas de toque, teclados e os
@@ -55,14 +59,24 @@ Testado em **KDE Plasma 6 / Wayland**, uma tela só, touchpad ELAN I2C
 - **Apps de desenho**: é um ponteiro comum, então aceita o que aceita mouse. Não
   envia pressão/distância, então curvas de pressão do Krita/Inkscape precisam
   ignorar "caneta" ou usar pincel tamanho mouse.
-- **Desktop**: atalho, gestos e rolagem independem do DE. A sobreposição azul
-  precisa de X11 + GTK3: em sessão Wayland ela roda via XWayland, e em X11 puro
-  você fica sem o guia.
+- **Desktop**: atalho, gestos e roda independem do DE — falam com o kernel, não
+  com o compositor. A guia azul é uma janela X11 comum (GTK3 + extensão SHAPE):
+  aparece em sessão X11 e no Wayland via XWayland. Sem servidor X não há guia, e
+  o daemon para de tentar depois de 3 quedas.
 - **Direção da rolagem** vem da sua configuração: `NaturalScroll` por device do
   KDE (`kcminputrc`), senão GNOME/GSettings
   (`org.gnome.desktop.peripherals.touchpad natural-scroll`), senão natural.
-- **Uma tela por vez**: a área é fração do retângulo do compositor; multi-monitor
-  não é suportado.
+
+**O que não foi testado em lugar nenhum além desta máquina:**
+
+- **Multi-monitor**: nunca tentado. A área é fração de UMA tela e o tamanho vem
+  da janela raiz do X11 — o código não trata um segundo monitor.
+- **Outros compositores/DEs**: a leitura de rolagem do GNOME/Cinnamon está
+  escrita mas nunca foi vista rodando; desktops wlroots e o comportamento
+  "sempre no topo" da guia em outro gerenciador de janelas não são verificados.
+- **Outro hardware de pad**: a detecção é por capacidade e os pads falsos de
+  `tests/` exercitam o parser, mas nenhum segundo touchpad físico rodou isto.
+
 - Pacotes: `python3-evdev` (obrigatório — lê o pad e cria os devices uinput),
   `python3-xlib` (tamanho da tela; sem ele o mapeamento cai no chute 1920x1080 e
   o cursor fica desalinhado), PyGObject + GTK3 (os typelibs
@@ -125,10 +139,13 @@ A saída são três dispositivos virtuais uinput:
 
 Tudo dispositivo virtual: nada é injetado em processo de outro app.
 
-A pinça mantém o Ctrl **segurado** o gesto inteiro e espera ~35 ms antes da
-primeira roda, porque o cliente Wayland recebe o estado dos modificadores por um
-evento assíncrono (`wl_keyboard.modifiers`) — sem essa pausa a roda é lida como
-rolagem comum e o navegador não dá zoom no PDF.
+A pinça é Ctrl+roda **sintetizado pelo daemon** — suas mãos não saem do pad, você
+nunca aperta nada. O Ctrl é travado antes da primeira roda, fica segurado o gesto
+inteiro e é solto em `reset()`/`close()`; a pausa de ~35 ms entre travar o Ctrl e a
+primeira roda existe porque o cliente Wayland recebe o estado dos modificadores por um
+evento assíncrono (`wl_keyboard.modifiers`), e na máquina onde isto foi escrito uma
+roda mandada no mesmo instante ainda era lida como rolagem comum. O limite honesto é o
+mecanismo: o zoom acontece onde Ctrl+roda dá zoom, e só ali.
 
 Pinça e rolagem são os mesmos 2 dedos, então o classificador decide **a cada
 frame** com janelas curtas que decaem: fluxo líquido com sinal do spread
@@ -141,8 +158,9 @@ O código é modular (pacote `tt`), cada parte independente:
 
 - `tt/config.py` — settings, caminhos, notify, pid/calib, CapsLock
 - `tt/device_detection.py` — acha o touchpad pelas capacidades (com `deviceName`
-  de override), as faixas dos eixos, o tamanho da tela, a checagem Wayland e a
-  matemática da área com a proporção do pad
+  de override), as faixas dos eixos, o tamanho da tela, o processo da guia de
+  área (spawn + política de reinício) e a matemática da área com a proporção do
+  pad
 - `tt/multitouch.py` — parser do protocolo B (slot/tracking id/posição) que gera
   os quadros de dedos ao vivo (serve e watcher)
 - `tt/virtual_tablet.py` — o que move na tela: uinput de ponteiro absoluto;
@@ -163,14 +181,33 @@ O código é modular (pacote `tt`), cada parte independente:
 python3 -m unittest discover -s tests -t tests -v
 ```
 
-`unittest` puro (sem pytest, sem hardware, sem `/dev/uinput`): classificação
-pinça vs rolagem em formas reais de traço, os sinais emitidos no wheel (inclusive
-o `REL_HWHEEL`, que conta ao contrário no ABI do kernel), o Ctrl travado da
-pinça, a detecção do touchpad com devices falsos e a origem da direção de
-rolagem. Limites conhecidos estão escritos como teste
-(`test_documented_limitation_*`). `tests/fakepad.py` e `tests/gesturepad.py`
-continuam para rodar de ponta a ponta no compositor real — o que o KWin faz com
-os eventos não é testável aqui.
+`unittest` puro, 83 testes, sem pytest, sem hardware, sem `/dev/uinput` — cada
+módulo de gesto é coberto por decisões, não por capturas de tela:
+
+- `tests/test_gesture_scroll.py` — pinça vs rolagem em formas reais de traço, os
+  sinais emitidos no wheel (inclusive `REL_HWHEEL`, que conta ao contrário no ABI
+  do kernel), a ordem do Ctrl travado, detecção do touchpad com devices falsos e
+  a origem da direção de rolagem.
+- `tests/test_gesture_draw.py` — toque puro e botão puro continuam apontando/
+  clicando, a janela do "2 toques e segura", Shift e CapsLock como gatilhos de
+  desenho, a borracha momentânea do botão direito e o episódio dedo-parado +
+  2 toques que liga o modo borracha.
+- `tests/test_three_finger_gestures.py` — a porta da âncora (sem canto, sem
+  redimensionamento), os 2 que se movem aumentando a área com a proporção do pad
+  intacta, deslizando = área movida, âncora que anda sem arrastar nada, o piso de
+  tamanho mínimo, o re-baseline depois de trocar tracking id, um commit por
+  gesto; o toque de desfazer (rápido dispara, segurado ou varrido não); o
+  liga/desliga (dispara, fica indeciso, ou é rejeitado quando os 2 dedos estão em
+  laterais opostas).
+- `tests/test_pointer_and_frames.py` — mapeamento pad → tela, clamp, inversão de
+  eixo, as bordas de botão e os eventos de posição por frame do ponteiro, o
+  parsing dos slots do protocolo B, a matemática da área e o spawn da guia em X11
+  tanto quanto no Wayland, com reinício limitado.
+
+Limites conhecidos estão escritos como teste (`test_documented_limitation_*`).
+Nada disso pode afirmar o que o KWin, o GTK ou um app fazem com os eventos — essa
+parte é o que `tests/fakepad.py` e `tests/gesturepad.py` fazem, à mão, num
+compositor real.
 
 ## CLI
 
@@ -183,7 +220,8 @@ touchpad-tablet reselect     # idem, mas já religa a mesa
 
 Não existe mais "selecionar área arrastando" — a área só se ajusta pelo gesto de
 3 dedos (a fase interativa do overlay ficou no código, `calib_overlay.py`, mas
-nada mais escreve `mode: "select"`).
+nada mais escreve `mode: "select"`). `status` sai com código 1 quando a mesa está
+desligada, igual a `systemctl is-active`.
 
 ## Scripts
 
@@ -198,8 +236,11 @@ nada mais escreve `mode: "select"`).
 src/touchpad-tablet          launcher fino (acha o pacote tt/ e chama
                              tt.tablet_daemon.main)
 src/tt/*.py                  módulos (lista acima)
-src/calib_overlay.py         sobreposição GTK3/X11 (guia da área ativa; só Wayland)
+src/calib_overlay.py         guia GTK3/X11 da área ativa
 tests/test_gesture_scroll.py testes de verdade (sem hardware)
+tests/test_gesture_draw.py   decisões de 1-2 dedos: apontar / clicar / desenhar / apagar
+tests/test_three_finger_gestures.py  redimensionar+movimento da área, desfazer, on/off
+tests/test_pointer_and_frames.py     mapeamento, botões, parser MT, guia
 tests/gesturepad.py          pad falso com cenário completo p/ E2E manual
 tests/fakepad.py             pad falso com stroke repetido p/ E2E manual
 requirements.txt             dependências de Python

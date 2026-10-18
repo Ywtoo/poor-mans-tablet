@@ -27,12 +27,15 @@ user (systemd --user)
 │   ├─ uinput keyboard "Touchpad-Tablet-Keys": KEY_LEFTCTRL + KEY_Z (Ctrl+Z, Ctrl+wheel)
 │   └─ writes RUN_DIR/calib.json ({mode, screen, live}) for the overlay
 │
-└─ calib_overlay.py  (child of serve, only on Wayland)
+└─ calib_overlay.py  (child of serve, needs an X connection: X11 or XWayland)
     └─ GTK3 + GdkX11 + Xlib (shape extension) — undecorated window kept on top,
        click-through through an EMPTY input shape; polls calib.json → border of the
-       active area, minimap and live dot. The interactive "select" mode is still in
+       active area, minimap and live dot; exits by itself when the state file has
+       been gone for 0.6 s. The interactive "select" mode is still in
        the file, but nothing writes mode:"select", so today the area is only
-       adjusted with the 3-finger gesture. On X11 the overlay is never started.
+       adjusted with the 3-finger gesture. AreaOverlay restarts it while it keeps
+       dying and gives up after 3 exits, so a session without any X server just
+       loses the guide.
 ```
 
 Input chain: kernel evdev → libinput → KWin (Wayland) → any application, like a common
@@ -48,8 +51,10 @@ the tool-based eraser shortcuts.
 
 Why the pinch waits ~35 ms before the first wheel beat: a Wayland client gets modifier
 state through `wl_keyboard.modifiers`, which is asynchronous. Sending Ctrl+wheel in the
-same instant means the app still sees a plain scroll — in a browser/PDF viewer that is
-zero zoom. Ctrl stays latched for the whole gesture and is released in `reset()`/`close()`.
+same instant meant the app still saw a plain scroll — on the machine this was written on,
+in a browser/PDF viewer, that is zero zoom. Note that the **daemon** presses Ctrl: the
+user's hands never leave the pad. Ctrl stays latched for the whole gesture and is released
+in `reset()`/`close()`.
 
 Requirements: `python3-evdev`, `python3-xlib` (screen resolution), PyGObject + GTK3 (the
 `Gtk-3.0`/`GdkX11-3.0` typelibs: service and overlay), `libnotify`/`notify-send`, `sg` from

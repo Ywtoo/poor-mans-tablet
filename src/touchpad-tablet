@@ -3,7 +3,7 @@
 
 Thin entrypoint: everything lives in the `tt` package (src/tt/):
   tt.config            settings, paths, notifications, process bookkeeping
-  tt.device_detection  touchpad/screen discovery, mapping math, Wayland
+  tt.device_detection  touchpad/screen discovery, mapping math, session-type
                        check, blue-area overlay spawning
   tt.multitouch        Protocol B event parsing -> live finger frames
   tt.virtual_tablet    the uinput absolute-pointer device (move / click-drag)

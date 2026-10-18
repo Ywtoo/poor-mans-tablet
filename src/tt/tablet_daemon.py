@@ -132,7 +132,7 @@ def serve():
                                  pad_aspect, screen_width, screen_height,
                                  commit_area, x_axis, y_axis)
     undo = Undo(synthetic_input.undo, pad_x_range)
-    overlay = device_detection.AreaOverlay(wayland)
+    overlay = device_detection.AreaOverlay()
 
     RUN_DIR.mkdir(parents=True, exist_ok=True)
     PID_FILE.write_text(str(os.getpid()))

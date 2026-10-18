@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Drawing tablet overlay (GTK3/X11 through XWayland) — a visual guide only,
+"""Drawing tablet overlay (GTK3 + X11: a native X11 window, so it runs on an X11
+session and on Wayland through XWayland) — a visual guide only,
 never an input target of its own in tablet mode.
 
 Modes (state read from $XDG_RUNTIME_DIR/touchpad-tablet/calib.json):

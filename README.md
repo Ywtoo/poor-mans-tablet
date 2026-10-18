@@ -23,8 +23,9 @@ libinput. Your existing `deviceName`/`NaturalScroll` settings are respected.
   ratio locked.
 - While the tablet is ON the physical touchpad stops responding: the daemon
   holds it exclusively (`EVIOCGRAB`) so libinput cannot fight the gestures.
-- The blue area overlay only appears on **Wayland**; on X11 it is skipped (you
-  can still draw, just without the guide).
+- The blue area overlay is a plain X11 window: it appears on an X11 session and
+  on Wayland through XWayland. On a session with no X server at all there is no
+  guide (the daemon gives up after three tries and the tablet keeps working).
 
 In tablet mode:
 
@@ -37,7 +38,7 @@ In tablet mode:
 | **1 finger still + the other tapping twice quickly** | toggles **ERASER MODE** (write ↔ erase, persistent; a notification tells you). While on, everything you draw erases |
 | pad **right button** + finger | **momentary eraser**: drag with the right button = erase while the finger is down (apps that erase with the right button; Krita/GIMP in brush mode ignore it) |
 | **2 fingers dragging together** | **scrolls the page** (same direction as the system 2-finger tap: finger down = page down; vertical and horizontal) |
-| **2 fingers spreading/pinching** | **zoom** (sends Ctrl+wheel to the focused app — browser, PDF viewer, Krita) |
+| **2 fingers spreading/pinching** | **zoom** — the daemon presses Ctrl itself, you never touch the keyboard. It zooms wherever Ctrl+wheel zooms (browser, PDF viewer, Krita) |
 | 3 fingers: **1 parked in one of the 4 pad corners + the other 2 spreading/pinching** | resizes the mapped area (the corner finger only enables the gesture; the two movers decide) |
 | 3 fingers: **corner anchor + the other 2 sliding together** | moves the mapped area |
 | **quick 3-finger tap** | **undo** (sends Ctrl+Z to the focused app) |
@@ -46,8 +47,11 @@ In tablet mode:
 
 ## Compatibility & requirements
 
-Tested on **KDE Plasma 6 / Wayland**, single monitor, ELAN I2C touchpad
-(`Elan Touchpad`), Nobara/Fedora. What that means for other setups:
+One machine has ever run this: **KDE Plasma 6 / Wayland**, single monitor, ELAN
+I2C touchpad (`Elan Touchpad`), Nobara/Fedora. So the list separates what the
+code actually does from what nobody has looked at yet.
+
+**What the design does not depend on:**
 
 - **Touchpad**: any Protocol B multitouch pad that reports finger tools is found
   automatically — no config edit needed. Touchscreens, keyboards and the app's
@@ -56,14 +60,27 @@ Tested on **KDE Plasma 6 / Wayland**, single monitor, ELAN I2C touchpad
 - **Drawing apps**: it is a plain pointer, so anything that accepts mouse
   drawing accepts it. No pressure/distance is sent, so pressure curves in
   Krita/Inkscape need "pen" settings to be ignored or a mouse-sized brush.
-- **Desktop**: the hotkey daemon, gestures and scrolling are DE-independent.
-  The blue overlay needs X11 + GTK3, so on Wayland-only sessions it appears via
-  XWayland, and on pure X11 you simply get no overlay.
+- **Desktop**: the hotkey daemon, the gestures and the wheel are DE-independent
+  — they talk to the kernel, not to a compositor. The blue area guide is a plain
+  X11 window (GTK3 + the SHAPE extension), so it shows up on an X11 session and
+  on Wayland through XWayland; on a session with no X server there is no guide
+  and the daemon stops trying after three exits.
 - **Scroll direction** comes from your system setting: KDE's per-device
   `NaturalScroll` in `kcminputrc`, otherwise GNOME/GSettings
   (`org.gnome.desktop.peripherals.touchpad natural-scroll`), otherwise natural.
-- **One screen at a time**: the area is a fraction of the compositor rectangle;
-  multi-monitor is not supported.
+
+**What has not been tested anywhere but here:**
+
+- **Multi-monitor**: never tried. The area is a fraction of one screen rectangle
+  and the screen size comes from the X11 root window, so a second monitor is not
+  addressed by the code at all.
+- **Other compositors/desktops**: the GNOME/Cinnamon scroll read is written but
+  has never been observed running; wlroots-based desktops, other XWayland
+  versions and the overlay's always-on-top behaviour under a non-KDE window
+  manager are unverified.
+- **Other pad hardware**: detection is by capability and the fake pads in
+  `tests/` exercise the parser, but no second physical touchpad has run this.
+
 - Packages: `python3-evdev` (hard requirement — reads the pad and creates the
   uinput devices), `python3-xlib` (screen size; without it the mapping falls
   back to a guessed 1920x1080 and the cursor lands misaligned), PyGObject + GTK3
@@ -126,10 +143,14 @@ Output is three virtual uinput devices:
 
 Everything is a virtual device: nothing is injected into another process.
 
-The pinch keeps Ctrl latched for the whole gesture and waits ~35 ms before the
-first wheel beat, because a Wayland client receives modifier state through an
-asynchronous `wl_keyboard.modifiers` event — without that beat the wheel is read
-as a plain scroll and browser PDF viewers do not zoom.
+The pinch is Ctrl+wheel **synthesized by the daemon** — the user's hands stay on
+the pad and never touch the keyboard. Ctrl is latched before the first wheel beat,
+held for the whole episode and released on `reset()`/`close()`; the ~35 ms pause
+between the latch and the first beat is there because a Wayland client learns
+modifier state through an asynchronous `wl_keyboard.modifiers` event, and on the
+machine this was written on a wheel sent in the same instant as the keypress still
+read as a plain scroll. The honest limit is the mechanism itself: zoom happens
+wherever Ctrl+wheel zooms, and nowhere else.
 
 Pinch and scroll are the same two fingers, so the classifier re-decides every
 frame from short decaying windows: signed net spread dominating → zoom, centroid
@@ -141,8 +162,9 @@ The code is modular (package `tt`), each part independent:
 
 - `tt/config.py` — settings, paths, notify, pid/calib files, CapsLock
 - `tt/device_detection.py` — finds the touchpad from its capabilities (with
-  `deviceName` as an override), its axis ranges, screen size, Wayland check, and
-  the mapped-area math that keeps the pad's physical aspect ratio
+  `deviceName` as an override), its axis ranges, screen size, the area-overlay
+  process (spawn, restart policy), and the mapped-area math that keeps the pad's
+  physical aspect ratio
 - `tt/multitouch.py` — protocol B parser (slot/tracking id/position) producing
   live finger frames (used by the serve loop and by the watcher)
 - `tt/virtual_tablet.py` — what moves on screen: the absolute-pointer uinput
@@ -163,14 +185,32 @@ The code is modular (package `tt`), each part independent:
 python3 -m unittest discover -s tests -t tests -v
 ```
 
-Plain `unittest` (no pytest, no hardware, no `/dev/uinput`): pinch vs scroll
-classification across realistic stroke shapes, the wheel event signs (including
-`REL_HWHEEL`, which counts the opposite way in the kernel ABI), the Ctrl latch
-that makes browser PDF viewers zoom, touchpad detection on stub devices and
-where the scroll direction comes from. Known limits are written as tests
-(`test_documented_limitation_*`). `tests/fakepad.py` and `tests/gesturepad.py`
-remain for manual end-to-end runs against the real compositor — what KWin does
-with the events is not testable here.
+Plain `unittest`, 83 tests, no pytest, no hardware, no `/dev/uinput` — every
+gesture module is covered by decisions, not by screenshots:
+
+- `tests/test_gesture_scroll.py` — pinch vs scroll classification across
+  realistic stroke shapes, the wheel event signs (including `REL_HWHEEL`, which
+  counts the opposite way in the kernel ABI), the Ctrl latch order, touchpad
+  detection on stub devices, where the scroll direction comes from.
+- `tests/test_gesture_draw.py` — a bare touch or a bare button press must stay
+  pointing/clicking, the double-tap-and-hold window, Shift and CapsLock as the
+  drawing triggers, the momentary right-button eraser, and the still-finger-plus
+  -two-taps episode that switches eraser mode.
+- `tests/test_three_finger_gestures.py` — the corner anchor gate (no anchor, no
+  resize), movers spreading = bigger area with the pad aspect intact, movers
+  sliding = panned area, a wandering anchor that must not drag anything, the
+  minimum-size floor, re-baselining after a tracking-id swap, one commit per
+  gesture; the undo tap (quick fires, held or swept does not); the power toggle
+  (fires / undecided / rejected when the two side fingers are on opposite edges).
+- `tests/test_pointer_and_frames.py` — pad → screen mapping, clamping, axis
+  invert, the button edges and per-frame position events the pointer emits,
+  protocol B slot handling, the area-fitting math, and the overlay process
+  spawning on X11 as well as Wayland with a bounded restart policy.
+
+Known limits are written as tests (`test_documented_limitation_*`). None of this
+can assert what KWin, GTK or an application does with the events — that part is
+what `tests/fakepad.py` and `tests/gesturepad.py` are for, by hand, on a real
+compositor.
 
 ## CLI
 
@@ -183,7 +223,8 @@ touchpad-tablet reselect     # same, but turns the tablet back on
 
 There is no "select the area by dragging" any more — the area is only adjusted
 with the 3-finger gesture (the overlay's interactive phase is still in
-`calib_overlay.py`, but nothing writes `mode: "select"`).
+`calib_overlay.py`, but nothing writes `mode: "select"`). `status` exits 1 when
+the tablet is off, the way `systemctl is-active` does.
 
 ## Scripts
 
@@ -198,8 +239,11 @@ with the 3-finger gesture (the overlay's interactive phase is still in
 src/touchpad-tablet          thin launcher (finds the tt/ package, calls
                              tt.tablet_daemon.main)
 src/tt/*.py                  modules (list above)
-src/calib_overlay.py         GTK3/X11 overlay (shows the active area; Wayland only)
+src/calib_overlay.py         GTK3/X11 overlay (the blue area guide)
 tests/test_gesture_scroll.py real tests (no hardware)
+tests/test_gesture_draw.py   1-2 finger decisions: point / click / draw / erase
+tests/test_three_finger_gestures.py  area resize+move, undo tap, power toggle
+tests/test_pointer_and_frames.py     mapping, button sequence, MT parser, overlay
 tests/gesturepad.py          fake pad with a full scenario, for manual E2E
 tests/fakepad.py             fake pad with a repeated stroke, for manual E2E
 requirements.txt             Python dependencies
