@@ -13,8 +13,8 @@ from .settings import APP_ID, drain, load_cfg, notify, running_pid
 
 
 DBUS_SERVICE = APP_ID
-DBUS_PATH = "/dev/gabriel/poormans"
-DBUS_IFACE = "dev.gabriel.PoorMans"
+DBUS_PATH = "/io/github/ywtoo/PoorMansTablet"
+DBUS_IFACE = "io.github.ywtoo.PoorMansTablet"
 
 NODE_XML = f"""
 <node>

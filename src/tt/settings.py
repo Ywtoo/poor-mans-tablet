@@ -18,7 +18,7 @@ OVERLAY = Path(__file__).resolve().parent.parent / "calib_overlay.py"
 # whatever the checkout happens to say.
 VERSION_FILE = Path(__file__).resolve().parent / "VERSION"
 
-APP_ID = "dev.gabriel.poormans"
+APP_ID = "io.github.ywtoo.PoorMansTablet"
 DEBUG = bool(os.environ.get("TT_DEBUG"))
 
 DEFAULT_CFG = {
