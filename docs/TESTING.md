@@ -1,0 +1,43 @@
+# Tests
+
+```
+python3 -m unittest discover -s tests -t tests -v
+```
+
+Plain `unittest`, no pytest, no hardware and no `/dev/uinput`: every gesture
+module is covered by decisions, not by screenshots. (The current count is in
+[CHANGELOG.md](../CHANGELOG.md), because a number like that ages with every
+commit.)
+
+- `tests/test_gestures_scroll.py` — pinch vs scroll classification across
+  realistic stroke shapes, the wheel event signs (including `REL_HWHEEL`, which
+  counts the opposite way in the kernel ABI), the Ctrl latch order, touchpad
+  detection on stub devices, where the scroll direction comes from.
+- `tests/test_gestures_draw.py` — a bare touch or a bare button press must stay
+  pointing/clicking, the double-tap-and-hold window, Shift and CapsLock as the
+  drawing triggers, the momentary right-button eraser, and the still-finger-plus
+  -two-taps episode that switches eraser mode.
+- `tests/test_gestures_three_finger.py` — the corner anchor gate (no anchor, no
+  resize), movers spreading = bigger area with the pad aspect intact, movers
+  sliding = panned area, a wandering anchor that must not drag anything, the
+  minimum-size floor, re-baselining after a tracking-id swap, one commit per
+  gesture; the undo tap (quick fires, held or swept does not); the power toggle
+  (fires / undecided / rejected when the two side fingers are on opposite edges).
+- `tests/test_devices_and_overlay.py` — pad → screen mapping, clamping, axis
+  invert, the button edges and per-frame position events the pointer emits,
+  protocol B slot handling, the area-fitting math, the overlay process spawning
+  on X11 as well as Wayland with a bounded restart policy, and when the
+  `sg input` permission bridge is needed.
+
+Known limits are written as tests (`test_documented_limitation_*`), so a
+documented weakness is also an executed one.
+
+What no test can assert: what KWin, GTK or an application does with the events.
+That part is manual, on a real compositor, with the fake pads — they create their
+own uinput device (so they need the same `/dev/uinput` access as the app) and
+leave the physical touchpad alone:
+
+```
+python3 tests/fakepad.py 60      # one repeated two-finger stroke, for 60 s
+python3 tests/gesturepad.py 90   # scripted scenario: aim, draw, pinch, pan, exit
+```
