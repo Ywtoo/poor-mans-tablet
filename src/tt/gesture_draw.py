@@ -142,16 +142,23 @@ class Drawing:
                         p[0] - self.stroke["position"][0],
                         p[1] - self.stroke["position"][1])
                 self.stroke["position"] = p
-            writing = (caps_on() or shift_held
-                       or self.button_state["left"]
-                       or self.button_state["right"]
-                       or self.stroke["hold_locked"])
-            if writing:
+            # "Drawing trigger": explicit intent to use the pen tool (Krita,
+            # Inkscape, etc.).  A plain button press alone is NOT enough —
+            # that is treated as a pointer click-drag so the cursor stays
+            # visible while dragging windows, selecting text, etc.
+            drawing_trigger = (caps_on() or shift_held
+                               or self.stroke["hold_locked"])
+            if drawing_trigger:
                 self.tablet.draw_frame(
                     p[0], p[1], True,
                     self.button_state["right"] or self.eraser_mode)
             else:
-                self.tablet.cursor_frame(p[0], p[1])
+                # Pointer mode: stay on BTN_TOOL_MOUSE so the system cursor
+                # remains visible; forward button state as real BTN_LEFT/RIGHT.
+                self.tablet.cursor_frame(
+                    p[0], p[1],
+                    left=self.button_state["left"],
+                    right=self.button_state["right"])
             return False
         # no fingers left
         if self.stroke["active"]:

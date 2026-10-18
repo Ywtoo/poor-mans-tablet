@@ -109,7 +109,8 @@ def serve():
     screen_area = dict(cfg["screen"])
     screen_area = device_detection.fit_to_pad_aspect(
         screen_area, pad_aspect, screen_width, screen_height)
-    tablet = VirtualTablet(x_axis, y_axis, cfg, screen_area)
+    tablet = VirtualTablet(x_axis, y_axis, cfg, screen_area,
+                           (screen_width, screen_height))
     synthetic_input = SyntheticInput()
 
     def commit_area(new_area):
