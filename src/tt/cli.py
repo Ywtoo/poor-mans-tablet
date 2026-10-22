@@ -7,8 +7,9 @@ import subprocess
 import sys
 import time
 
-from .settings import (LOG_FILE, RUN_DIR, installed_version, load_cfg,
-                       notify, running_pid, save_cfg)
+from .desktop import notify
+from .runtime import installed_version, running_pid
+from .settings import LOG_FILE, RUN_DIR, load_cfg, save_cfg
 
 
 def _needs_sg():
@@ -26,13 +27,13 @@ def _needs_sg():
 
 def spawn_serve():
     RUN_DIR.mkdir(parents=True, exist_ok=True)
-    log = open(LOG_FILE, "ab")
-    me = f"{sys.executable} {os.path.abspath(sys.argv[0])} serve"
-    cmd = ["sg", "input", "-c", me] if _needs_sg() else shlex.split(me)
+    serve_command = f"{sys.executable} {os.path.abspath(sys.argv[0])} serve"
+    command = ["sg", "input", "-c", serve_command] if _needs_sg() else shlex.split(serve_command)
     try:
-        subprocess.Popen(cmd, stdout=log, stderr=log, start_new_session=True)
-    except Exception as e:
-        notify(f"failed to start: {e}")
+        with open(LOG_FILE, "ab") as log_file:
+            subprocess.Popen(command, stdout=log_file, stderr=log_file, start_new_session=True)
+    except Exception as error:
+        notify(f"failed to start: {error}")
         return False
     return True
 
@@ -42,9 +43,9 @@ ON_TEXT = ("ON — draw with two quick taps (keep the finger down) "
 
 
 def toggle():
-    pid = running_pid()
-    if pid:
-        os.kill(pid, signal.SIGTERM)
+    tablet_pid = running_pid()
+    if tablet_pid:
+        os.kill(tablet_pid, signal.SIGTERM)
         notify("OFF — normal touchpad. Back on: Ctrl+Alt+Shift+T or the "
                "3-finger sweep.")
         return
@@ -52,37 +53,35 @@ def toggle():
         notify(ON_TEXT, timeout=3000)
 
 
-def recalibrate():
-    cfg = load_cfg()
-    pid = running_pid()
-    if pid:
-        os.kill(pid, signal.SIGTERM)
+def _reset_area():
+    """Stop the active tablet and persist the initial area."""
+    tablet_pid = running_pid()
+    if tablet_pid:
+        os.kill(tablet_pid, signal.SIGTERM)
         time.sleep(0.5)
-    cfg["screen"] = {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}
-    cfg["calibrated"] = False
-    save_cfg(cfg)
+    config = load_cfg()
+    config["screen"] = {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}
+    config["calibrated"] = False
+    save_cfg(config)
+
+
+def recalibrate():
+    _reset_area()
     notify("Area restarts at max size; adjust with the 3-finger "
            "corner-anchor gesture.")
 
 
 def reselect():
     """Ctrl+Alt+Shift+R: stop (if running) and restart with a reset area."""
-    pid = running_pid()
-    if pid:
-        os.kill(pid, signal.SIGTERM)
-        time.sleep(0.5)
-    cfg = load_cfg()
-    cfg["screen"] = {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}
-    cfg["calibrated"] = False
-    save_cfg(cfg)
+    _reset_area()
     if spawn_serve():
         notify("AREA RESET — resize/move with 3 fingers: one in a pad "
                "corner, two moving.")
 
 
-def main(argv=None):
-    argv = sys.argv if argv is None else argv
-    action = argv[1] if len(argv) > 1 else "toggle"
+def main(arguments=None):
+    arguments = sys.argv if arguments is None else arguments
+    action = arguments[1] if len(arguments) > 1 else "toggle"
     if action == "run":
         from .service import run_service
         run_service()
@@ -98,9 +97,9 @@ def main(argv=None):
     elif action == "version":
         print(installed_version())
     elif action == "status":
-        pid = running_pid()
-        print(f"tablet running pid={pid}" if pid else "tablet stopped")
-        sys.exit(0 if pid else 1)
+        tablet_pid = running_pid()
+        print(f"tablet running pid={tablet_pid}" if tablet_pid else "tablet stopped")
+        sys.exit(0 if tablet_pid else 1)
     else:
         print(f"unknown action: {action}", file=sys.stderr)
         sys.exit(2)

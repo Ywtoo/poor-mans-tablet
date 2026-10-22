@@ -5,17 +5,22 @@ Thin entrypoint: everything lives in the `tt` package (src/tt/), each file named
 after the one thing it is:
   cli          what `poor-mans-tablet <action>` does, and every on/off path
   service      the resident service: D-Bus + the watchers that run while OFF
-  tablet       the serve loop: grabs the pad, dispatches each finger frame
-  settings     paths, config file, notifications, process bookkeeping
+  tablet       the tablet session: prepare devices, read events, release devices
+  settings     paths and config file
+  runtime      process status, overlay state and installed version
+  desktop      notifications and display environment
   geometry     the mapped-area math
   devices/     everything that talks to the kernel
     detect       which touchpad this is, screen size, session type
+    keyboard     shared keyboard discovery, held keys and CapsLock
+    events       nonblocking event reader
     fingers      Protocol B events -> live finger frames
     pointer      the uinput absolute pointer (move / click-drag)
     wheel_keys   the uinput wheel (scroll + pinch zoom) + keyboard (Ctrl+Z)
   gestures/    one module per decision
+    router       priority between competing gestures
     draw scroll resize_area undo power_toggle
-  ui/          the blue area guide, as a separate process
+  ui/          area-guide process supervision and drawing functions
 
 Commands: run | serve | toggle | status | calibrate | reselect
 Config: ~/.config/poor-mans-tablet.json

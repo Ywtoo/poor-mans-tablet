@@ -1,237 +1,219 @@
-"""The tablet while it is ON: grab the pad, read the raw multitouch events and
-hand every frame to the gesture modules."""
+"""Run one tablet session: prepare the devices, read events, then release them."""
 import os
 import select
 import signal
-import sys
 import time
 
+from evdev import ecodes
+
+from .desktop import notify
 from .devices import detect
+from .devices.events import drain
 from .devices.fingers import FingerTracker
+from .devices.keyboard import SHIFT_KEYS, KeyboardMonitor
 from .devices.pointer import Pointer
 from .devices.wheel_keys import WheelKeys
 from .geometry import fit_to_pad_aspect
 from .gestures.draw import Drawing
-from .gestures.power_toggle import power_toggle_fires, power_toggle_pending
 from .gestures.resize_area import ResizeMoveArea
+from .gestures.router import GestureRouter
 from .gestures.scroll import Scroll
 from .gestures.undo import Undo
-from .settings import (CALIB_FILE, DEBUG, PID_FILE, RUN_DIR, drain, load_cfg,
-                       notify, save_cfg, write_calib)
+from .runtime import write_calib
+from .settings import CALIB_FILE, DEBUG, PID_FILE, RUN_DIR, load_cfg, save_cfg
 from .ui.overlay import AreaOverlay
 
 
-def serve():
-    cfg = load_cfg()
-    pad = detect.find_pad(cfg["deviceName"])
-    if pad is None:
-        print("serve: no touchpad found; MT nodes seen:",
-              detect.mt_device_names(), flush=True)
-        notify("Touchpad not found or no access (input group?) — "
-               "daemon.log lists the devices seen", timeout=5000)
-        sys.exit(1)
+def rounded_area(screen_area):
+    return {coordinate_name: round(coordinate_value, 4)
+            for coordinate_name, coordinate_value in screen_area.items()}
 
-    x_axis, y_axis = detect.pad_ranges(pad)
-    pad_x_range = max(1, x_axis.max - x_axis.min)
-    pad_y_range = max(1, y_axis.max - y_axis.min)
-    pad_aspect = (x_axis.max - x_axis.min) / float(y_axis.max - y_axis.min)
-    screen_width, screen_height = detect.screen_size()
-    wayland = detect.is_wayland()
 
-    screen_area = dict(cfg["screen"])
-    screen_area = fit_to_pad_aspect(
-        screen_area, pad_aspect, screen_width, screen_height)
-    pointer = Pointer(x_axis, y_axis, cfg, screen_area,
-                           (screen_width, screen_height))
-    wheel_keys = WheelKeys(pad.name)
+class TabletSession:
+    """Keep the devices and state of a single ON session together."""
 
-    def commit_area(new_area):
-        fresh = load_cfg()
-        fresh["screen"] = {k: round(v, 4) for k, v in new_area.items()}
-        fresh["calibrated"] = True
-        save_cfg(fresh)
-        print(f"area adjusted: {fresh['screen']}", flush=True)
-        push_state()
+    def __init__(self):
+        self.touchpad = None
+        self.pointer = None
+        self.wheel_keys = None
+        self.keyboards = None
+        self.resize_move = None
+        self.overlay = AreaOverlay()
+        self.stopped = False
+        self.pad_grabbed = False
+        self.runtime_started = False
+        self.last_overlay_push = 0.0
+        self.last_keyboard_scan = 0.0
 
-    drawing = Drawing(pointer)
-    scroll = Scroll(wheel_keys, pad_x_range, pad_y_range)
-    resize_move = ResizeMoveArea(screen_area,
-                                 fit_to_pad_aspect,
-                                 pad_aspect, screen_width, screen_height,
-                                 commit_area, x_axis, y_axis)
-    undo = Undo(wheel_keys.undo, pad_x_range)
-    overlay = AreaOverlay()
+    def prepare(self):
+        self.config = load_cfg()
+        self.touchpad = detect.find_pad(self.config["deviceName"])
+        if self.touchpad is None:
+            print("serve: no touchpad found; MT nodes seen:",
+                  detect.mt_device_names(), flush=True)
+            notify("Touchpad not found or no access (input group?) — "
+                   "daemon.log lists the devices seen", timeout=5000)
+            raise SystemExit(1)
 
-    RUN_DIR.mkdir(parents=True, exist_ok=True)
-    PID_FILE.write_text(str(os.getpid()))
-    stop = {"flag": False}
+        x_axis, y_axis = detect.pad_ranges(self.touchpad)
+        pad_x_range = max(1, x_axis.max - x_axis.min)
+        pad_y_range = max(1, y_axis.max - y_axis.min)
+        pad_aspect = (x_axis.max - x_axis.min) / float(y_axis.max - y_axis.min)
+        screen_width, screen_height = detect.screen_size()
+        wayland = detect.is_wayland()
 
-    def on_term(_sig, _frm):
-        stop["flag"] = True
+        self.screen_area = fit_to_pad_aspect(
+            dict(self.config["screen"]), pad_aspect, screen_width, screen_height)
+        self.pointer = Pointer(x_axis, y_axis, self.config, self.screen_area)
+        self.wheel_keys = WheelKeys(self.touchpad.name)
+        self.keyboards = KeyboardMonitor((SHIFT_KEYS,), label="kbd-watch(serve)")
+        self.finger_tracker = FingerTracker(x_axis, y_axis)
+        self.drawing = Drawing(self.pointer)
+        scroll = Scroll(self.wheel_keys, pad_x_range, pad_y_range)
+        self.resize_move = ResizeMoveArea(
+            self.screen_area, fit_to_pad_aspect, pad_aspect,
+            screen_width, screen_height, self.commit_area, x_axis, y_axis)
+        undo = Undo(self.wheel_keys.undo, pad_x_range)
+        self.gestures = GestureRouter(
+            self.drawing, scroll, self.resize_move, undo, x_axis, y_axis)
 
-    signal.signal(signal.SIGTERM, on_term)
-    signal.signal(signal.SIGINT, on_term)
+        self.touchpad.grab()
+        self.pad_grabbed = True
+        RUN_DIR.mkdir(parents=True, exist_ok=True)
+        PID_FILE.write_text(str(os.getpid()))
+        self.runtime_started = True
+        signal.signal(signal.SIGTERM, self.request_stop)
+        signal.signal(signal.SIGINT, self.request_stop)
 
-    def push_state(extra=None):
-        state = {"mode": "tablet",
-                 "screen": {k: round(v, 4) for k, v in screen_area.items()},
-                 "live": None}
-        if extra:
-            state.update(extra)
-        write_calib(state)
+        if not self.config.get("calibrated"):
+            self.config["screen"] = rounded_area(self.screen_area)
+            self.config["calibrated"] = True
+            save_cfg(self.config)
+        self.push_state()
+        self.overlay.start()
+        self.keyboards.scan()
 
-    tracker = FingerTracker(x_axis, y_axis)
-    keyboards = {}
-    shift_held_keys = set()
+        print(f"tablet ON pid={os.getpid()} pad={self.touchpad.path} "
+              f"({self.touchpad.name}, "
+              f"{'deviceName' if self.config['deviceName'] else 'auto'}) "
+              f"area={self.screen_area} wayland={wayland}", flush=True)
+        print("1 finger: pointer (pad buttons = click-drag) · "
+              "draw: double-tap hold / Shift / CapsLock · "
+              "eraser mode: still finger + 2 quick taps (right button = momentary) · "
+              "2 fingers: scroll page, spread/pinch = zoom · "
+              "3 fingers: corner anchor + two movers = resize/move area · "
+              "3-finger tap: Ctrl+Z · 2 side + 3rd vertical sweep: off · "
+              "4 fingers: exit", flush=True)
 
-    def open_keyboards():
-        from evdev import InputDevice, ecodes, list_devices
-        for path in list_devices():
-            if path in keyboards:
+    def run(self):
+        while not self.stopped:
+            file_descriptors = [self.touchpad.fd] + self.keyboards.file_descriptors
+            ready_descriptors, _, _ = select.select(file_descriptors, [], [], 1.0)
+            if not ready_descriptors:
+                self.overlay.ensure()
+                if time.monotonic() - self.last_keyboard_scan > 10:
+                    self.last_keyboard_scan = time.monotonic()
+                    self.keyboards.scan()
                 continue
-            try:
-                keyboard = InputDevice(path)
-            except OSError:
-                keyboards[path] = None
-                continue
-            try:
-                keys = set(keyboard.capabilities().get(ecodes.EV_KEY, []))
-            except OSError:
-                keyboard.close()
-                keyboards[path] = None
-                continue
-            if (keys & {ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT}
-                    and "virtual" not in keyboard.name.lower()):
-                keyboards[path] = keyboard
-            else:
-                keyboard.close()
-                keyboards[path] = None
 
-    def cleanup(close_pad=True):
-        CALIB_FILE.unlink(missing_ok=True)
-        PID_FILE.unlink(missing_ok=True)
-        overlay.stop()
-        if close_pad:
-            pad.close()
-        for keyboard in keyboards.values():
-            if keyboard is not None:
-                try:
-                    keyboard.close()
-                except Exception:
-                    pass
-        pointer.close()
-        wheel_keys.close()
-
-    from evdev import ecodes
-    pad.grab()
-    if not cfg.get("calibrated"):
-        cfg["screen"] = {k: round(v, 4) for k, v in screen_area.items()}
-        cfg["calibrated"] = True
-        save_cfg(cfg)
-    push_state()
-    overlay.start()
-
-    print(f"tablet ON pid={os.getpid()} pad={pad.path} ({pad.name}, "
-          f"{'deviceName' if cfg['deviceName'] else 'auto'}) "
-          f"area={screen_area} "
-          f"wayland={wayland}", flush=True)
-    print("1 finger: pointer (pad buttons = click-drag) · draw: double-tap hold / "
-          "Shift / CapsLock · "
-          "eraser mode: still finger + 2 quick taps (right button = momentary) · "
-          "2 fingers: scroll page, spread/pinch = zoom · 3 fingers: corner anchor + "
-          "two movers = resize/move area · 3-finger tap: Ctrl+Z · "
-          "2 side + 3rd vertical sweep: off · 4 fingers: exit", flush=True)
-
-    last_overlay_push = [0.0]
-    last_keyboard_scan = [0.0]
-    open_keyboards()
-    try:
-        while not stop["flag"]:
-            fds = [pad.fd] + [k.fd for k in keyboards.values() if k]
-            ready, _, _ = select.select(fds, [], [], 1.0)
-            if not ready:
-                overlay.ensure()
-                if time.monotonic() - last_keyboard_scan[0] > 10:
-                    last_keyboard_scan[0] = time.monotonic()
-                    open_keyboards()
+            for _event in self.keyboards.events(ready_descriptors):
+                pass  # Read the events so held_keys reflects the current keyboard state.
+            if self.touchpad.fd not in ready_descriptors:
                 continue
-            for path, keyboard in list(keyboards.items()):
-                if keyboard is None or keyboard.fd not in ready:
-                    continue
-                try:
-                    key_events = list(drain(keyboard))
-                except OSError:
-                    print(f"kbd-watch(serve): {path} disconnected", flush=True)
-                    keyboards.pop(path, None)
-                    continue
-                for ev in key_events:
-                    if ev.type == ecodes.EV_KEY and ev.code in (
-                            ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT):
-                        if ev.value:
-                            shift_held_keys.add(ev.code)
-                        else:
-                            shift_held_keys.discard(ev.code)
-            if pad.fd not in ready:
-                continue
-            try:
-                pad_events = list(drain(pad))
-            except OSError:
-                print("pad gone; stopping tablet", flush=True)
-                stop["flag"] = True
-                continue
-            pad_touched = False
-            for ev in pad_events:
-                if DEBUG:
-                    print("pad:", ev, flush=True)
-                pad_touched = True
-                if ev.type == ecodes.EV_KEY and ev.code in (
-                        ecodes.BTN_LEFT, ecodes.BTN_RIGHT):
-                    drawing.handle_button(ev.code, ev.value, ecodes)
-                elif tracker.handle(ev):
-                    if len(tracker.live_slots) >= 4:
-                        stop["flag"] = True
-                        continue
-                    now = time.monotonic()
-                    ids, pts = tracker.snapshot()
-                    n = len(pts)
-                    if n == 3:
-                        drawing.on_three_fingers()
-                        scroll.reset()
-                        undo.on_three_fingers(ids, pts, now)
-                        if power_toggle_fires(pts, x_axis, y_axis, now):
-                            print("3 fingers: side+swipe -> toggle fired",
-                                  flush=True)
-                            notify("OFF — normal touchpad")
-                            stop["flag"] = True
-                        elif (power_toggle_pending(pts, x_axis, y_axis, now)
-                              or undo.is_pending()):
-                            resize_move.hold()
-                        else:
-                            resize_move.frame(ids, pts, now)
-                        continue
-                    undo.on_finger_count(n, now)
-                    resize_move.frame(ids, pts, now)
-                    in_erase_episode = drawing.frame(
-                        ids, pts, now, pad_x_range, bool(shift_held_keys))
-                    if n == 2 and not in_erase_episode:
-                        scroll.frame(pts, now)
-                    else:
-                        scroll.reset()
-            if (pad_touched and tracker.live_slots
-                    and time.monotonic() - last_overlay_push[0] > 0.05):
-                last_overlay_push[0] = time.monotonic()
-                x, y = tracker.last_reported_point()
-                _, _, screen_fracs = pointer.map_pos(x, y)
-                push_state({"live": [round(screen_fracs[0], 4),
-                                     round(screen_fracs[1], 4)]})
-    finally:
+            if self.read_touchpad():
+                self.update_live_position()
+
+    def read_touchpad(self):
+        """Handle the pending pad events. Return whether any event was read."""
         try:
-            resize_move.reset()
-            pointer.hide()
+            pad_events = list(drain(self.touchpad))
+        except OSError:
+            print("pad gone; stopping tablet", flush=True)
+            self.stopped = True
+            return False
+
+        for event in pad_events:
+            if DEBUG:
+                print("pad:", event, flush=True)
+            if event.type == ecodes.EV_KEY and event.code in (
+                    ecodes.BTN_LEFT, ecodes.BTN_RIGHT):
+                self.drawing.handle_button(event.code, event.value, ecodes)
+            elif self.finger_tracker.handle(event):
+                if len(self.finger_tracker.live_slots) >= 4:
+                    self.stopped = True
+                    continue
+                finger_ids, finger_points = self.finger_tracker.snapshot()
+                shift_held = bool(self.keyboards.held_keys & SHIFT_KEYS)
+                if self.gestures.frame(
+                        finger_ids, finger_points, time.monotonic(), shift_held):
+                    self.stopped = True
+        return bool(pad_events)
+
+    def update_live_position(self):
+        if not self.finger_tracker.live_slots:
+            return
+        current_time = time.monotonic()
+        if current_time - self.last_overlay_push <= 0.05:
+            return
+        self.last_overlay_push = current_time
+        pad_x, pad_y = self.finger_tracker.last_reported_point()
+        _, _, screen_fractions = self.pointer.map_pos(pad_x, pad_y)
+        self.push_state([round(screen_fractions[0], 4), round(screen_fractions[1], 4)])
+
+    def push_state(self, live_position=None):
+        write_calib({
+            "mode": "tablet",
+            "screen": rounded_area(self.screen_area),
+            "live": live_position,
+        })
+
+    def commit_area(self, new_area):
+        updated_config = load_cfg()
+        updated_config["screen"] = rounded_area(new_area)
+        updated_config["calibrated"] = True
+        save_cfg(updated_config)
+        print(f"area adjusted: {updated_config['screen']}", flush=True)
+        self.push_state()
+
+    def request_stop(self, _signal, _frame):
+        self.stopped = True
+
+    def close(self):
+        try:
+            if self.resize_move is not None:
+                self.resize_move.reset()
         finally:
+            self.release_devices()
+        if self.runtime_started:
+            print("tablet OFF", flush=True)
+
+    def release_devices(self):
+        if self.runtime_started:
+            CALIB_FILE.unlink(missing_ok=True)
+            PID_FILE.unlink(missing_ok=True)
+        self.overlay.stop()
+        if self.pointer is not None:
             try:
-                pad.ungrab()
-            except Exception:
+                self.pointer.hide()
+            except OSError:
                 pass
-            cleanup()
-        print("tablet OFF", flush=True)
+        if self.pad_grabbed:
+            try:
+                self.touchpad.ungrab()
+            except OSError:
+                pass
+        for device in (self.touchpad, self.keyboards, self.pointer, self.wheel_keys):
+            if device is not None:
+                try:
+                    device.close()
+                except OSError as error:
+                    print("device close failed:", error, flush=True)
+
+
+def serve():
+    session = TabletSession()
+    try:
+        session.prepare()
+        session.run()
+    finally:
+        session.close()

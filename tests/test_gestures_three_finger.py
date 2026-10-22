@@ -54,9 +54,9 @@ class AreaHarness(unittest.TestCase):
     def play(self, timeline):
         """timeline = [(seconds, [(x, y), ...]), ...] with three fingers, slot 0
         first, exactly as the serve loop feeds it."""
-        for now, pts in timeline:
-            self.gesture.frame(list(range(len(pts))),
-                               [finger(*p) for p in pts], now)
+        for now, finger_points in timeline:
+            self.gesture.frame(list(range(len(finger_points))),
+                               [finger(*p) for p in finger_points], now)
         return self.area
 
 
@@ -119,7 +119,7 @@ class ResizingTheArea(AreaHarness):
         self.play(sliding)
         moved = self.center_x(self.area)
         self.area.update(self.start)
-        self.gesture.prev_baseline = None
+        self.gesture.previous_baseline = None
         self.play(wandering)
         self.assertAlmostEqual(self.center_x(self.area), moved, places=4,
                                msg="the corner finger dragged the area with it")
@@ -175,9 +175,9 @@ class UndoTap(unittest.TestCase):
         self.undo = Undo(lambda: self.fired.append(1), PAD_X)
 
     def press(self, timeline):
-        for now, pts in timeline:
-            self.undo.on_three_fingers(list(range(len(pts))),
-                                       [finger(*p) for p in pts], now)
+        for now, finger_points in timeline:
+            self.undo.on_three_fingers(list(range(len(finger_points))),
+                                       [finger(*p) for p in finger_points], now)
 
     def test_a_quick_three_finger_tap_undoes(self):
         self.press([(0.0, [(900, 800), (1200, 900), (1500, 1000)]),
@@ -236,36 +236,36 @@ class PowerToggle(unittest.TestCase):
         self.assertTrue(self.sweep(0.50))
 
     def test_half_way_is_undecided_not_fired(self):
-        pts = [finger(SIDE_RIGHT[0][0], SIDE_RIGHT[0][1], start_time=0.0),
+        finger_points = [finger(SIDE_RIGHT[0][0], SIDE_RIGHT[0][1], start_time=0.0),
                finger(SIDE_RIGHT[1][0], SIDE_RIGHT[1][1], start_time=0.0),
                finger(SWEEP[0], SWEEP[1] + 0.20 * PAD_Y, SWEEP[1], 0.0)]
-        self.assertFalse(power_toggle_fires(pts, X_AXIS, Y_AXIS, 1.0))
-        self.assertTrue(power_toggle_pending(pts, X_AXIS, Y_AXIS, 1.0))
+        self.assertFalse(power_toggle_fires(finger_points, X_AXIS, Y_AXIS, 1.0))
+        self.assertTrue(power_toggle_pending(finger_points, X_AXIS, Y_AXIS, 1.0))
 
     def test_two_fingers_on_opposite_sides_never_toggle(self):
-        pts = [finger(200, 900, 900, 0.0), finger(3100, 900, 900, 0.0),
+        finger_points = [finger(200, 900, 900, 0.0), finger(3100, 900, 900, 0.0),
                finger(1600, 200, 200, 0.0)]
-        swept = [pts[0], pts[1], finger(1600, 200 + 0.8 * PAD_Y, 200, 0.0)]
+        swept = [finger_points[0], finger_points[1], finger(1600, 200 + 0.8 * PAD_Y, 200, 0.0)]
         self.assertFalse(power_toggle_fires(swept, X_AXIS, Y_AXIS, 1.0))
         self.assertFalse(power_toggle_pending(swept, X_AXIS, Y_AXIS, 1.0))
 
     def test_the_left_side_works_the_same_way(self):
-        pts = [finger(200, 700, 700, 0.0), finger(300, 1300, 1300, 0.0),
+        finger_points = [finger(200, 700, 700, 0.0), finger(300, 1300, 1300, 0.0),
                finger(1600, 200 + 0.5 * PAD_Y, 200, 0.0)]
-        self.assertTrue(power_toggle_fires(pts, X_AXIS, Y_AXIS, 1.0))
+        self.assertTrue(power_toggle_fires(finger_points, X_AXIS, Y_AXIS, 1.0))
 
     def test_the_side_fingers_may_wobble_inside_the_band(self):
-        pts = [finger(2950, 700, 700, 0.0), finger(3050, 1350, 1350, 0.0),
+        finger_points = [finger(2950, 700, 700, 0.0), finger(3050, 1350, 1350, 0.0),
                finger(1600, 200 + 0.5 * PAD_Y, 200, 0.0)]
-        self.assertTrue(power_toggle_fires(pts, X_AXIS, Y_AXIS, 1.0))
+        self.assertTrue(power_toggle_fires(finger_points, X_AXIS, Y_AXIS, 1.0))
 
     def test_a_sweep_that_started_too_long_ago_is_stale(self):
         self.assertFalse(self.sweep(0.50, start_time=0.0, now=10.0))
 
     def test_four_fingers_are_not_this_gesture(self):
-        pts = [finger(3000, 700, 700, 0.0), finger(3100, 1300, 1300, 0.0),
+        finger_points = [finger(3000, 700, 700, 0.0), finger(3100, 1300, 1300, 0.0),
                finger(400, 200, 200, 0.0), finger(600, 900, 900, 0.0)]
-        self.assertFalse(power_toggle_fires(pts, X_AXIS, Y_AXIS, 1.0))
+        self.assertFalse(power_toggle_fires(finger_points, X_AXIS, Y_AXIS, 1.0))
 
 
 if __name__ == "__main__":

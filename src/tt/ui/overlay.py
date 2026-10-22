@@ -2,7 +2,8 @@
 import subprocess
 import sys
 
-from ..settings import OVERLAY, RUN_DIR, refresh_display_env
+from ..desktop import refresh_display_env
+from ..settings import OVERLAY, RUN_DIR
 
 
 class AreaOverlay:
@@ -30,8 +31,8 @@ class AreaOverlay:
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )
-        except Exception as e:
-            print("overlay failed:", e, flush=True)
+        except Exception as error:
+            print("overlay failed:", error, flush=True)
 
     def ensure(self):
         if self.proc is not None and self.proc.poll() is not None:

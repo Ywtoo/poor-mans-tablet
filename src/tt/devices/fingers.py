@@ -55,13 +55,15 @@ class FingerTracker:
                 and event.code == ecodes.SYN_REPORT)
 
     def snapshot(self):
-        """(ids, pts) with pts = (x, y, start_y, start_time) per finger."""
-        ids = [slot for slot in sorted(self.live_slots)
-               if slot in self.slot_positions]
-        pts = [(self.slot_positions[slot][0], self.slot_positions[slot][1],
-                self.touch_start_y.get(slot), self.touch_times.get(slot))
-               for slot in ids]
-        return ids, pts
+        """Return finger IDs and (pad_x, pad_y, start_y, start_time) points."""
+        finger_ids = [slot for slot in sorted(self.live_slots)
+                      if slot in self.slot_positions]
+        finger_points = [
+            (self.slot_positions[slot][0], self.slot_positions[slot][1],
+             self.touch_start_y.get(slot), self.touch_times.get(slot))
+            for slot in finger_ids
+        ]
+        return finger_ids, finger_points
 
     def last_reported_point(self):
         """Position of the slot last touched (for the overlay live marker)."""

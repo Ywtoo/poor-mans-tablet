@@ -23,10 +23,10 @@ def _kde_natural_scroll(device_name=None):
     """KWin stores per-device libinput options in kcminputrc sections like
     [Libinput][1267][228][Elan Touchpad] NaturalScroll=true. Returns None when
     the file or a matching section is absent (i.e. not a KDE session)."""
-    cfg = Path(os.environ.get("XDG_CONFIG_HOME",
+    config_path = Path(os.environ.get("XDG_CONFIG_HOME",
                               str(Path.home() / ".config"))) / "kcminputrc"
     try:
-        text = cfg.read_text()
+        text = config_path.read_text()
     except OSError:
         return None
     wanted = (device_name or "").lower()
@@ -35,7 +35,7 @@ def _kde_natural_scroll(device_name=None):
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("["):
-            parts = [p.strip() for p in line.strip("[]").split("][")]
+            parts = [section_part.strip() for section_part in line.strip("[]").split("][")]
             section = parts[-1].lower() if parts else ""
             continue
         if not line.lower().startswith("naturalscroll="):
@@ -52,13 +52,13 @@ def _gsettings_natural_scroll():
     """GSettings-based desktops (GNOME, Cinnamon, ...). None if unavailable —
     which is also the case in a service without a session bus."""
     try:
-        out = subprocess.run(["gsettings", "get",
+        settings_output = subprocess.run(["gsettings", "get",
                               "org.gnome.desktop.peripherals.touchpad",
                               "natural-scroll"],
                              capture_output=True, text=True, timeout=2.0).stdout
     except (OSError, subprocess.SubprocessError):
         return None
-    value = out.strip().strip("'")
+    value = settings_output.strip().strip("'")
     return True if value == "true" else False if value == "false" else None
 
 
@@ -108,15 +108,15 @@ class WheelKeys:
             self.scroll_uinput.write(ecodes.EV_REL, key, -sign)
             self.wheel_accumulator[axis] += WHEEL_UNITS_PER_DETENT
 
-    def scroll(self, dy_frac, dx_frac):
+    def scroll(self, vertical_fraction, horizontal_fraction):
         """Finger moving down (dy>0): natural = page follows the finger
         (positive wheel), inverted = classic wheel feel."""
         flip = 1 if self.natural else -1
-        vertical = flip * int(round(dy_frac * SCROLL_VERTICAL_SCALE))
+        vertical = flip * int(round(vertical_fraction * SCROLL_VERTICAL_SCALE))
         # REL_HWHEEL has the opposite sign convention from REL_WHEEL: positive
         # scrolls the viewport right (content left), so swipe-right needs a
         # negative value for content to follow the finger.
-        horizontal = -flip * int(round(dx_frac * SCROLL_HORIZONTAL_SCALE))
+        horizontal = -flip * int(round(horizontal_fraction * SCROLL_HORIZONTAL_SCALE))
         if vertical:
             self.scroll_uinput.write(ecodes.EV_REL,
                                      ecodes.REL_WHEEL_HI_RES, vertical)
@@ -147,8 +147,8 @@ class WheelKeys:
         asynchronous wl_keyboard.modifiers event, so a wheel emitted in the
         same microsecond as the keypress is still seen as a plain scroll and
         browser PDF viewers ignore it instead of zooming."""
-        now = time.monotonic()
-        if self.ctrl_held and now - self._last_pinch > PINCH_HOLD_TIMEOUT:
+        current_time = time.monotonic()
+        if self.ctrl_held and current_time - self._last_pinch > PINCH_HOLD_TIMEOUT:
             self.release_pinch()
         if not self.ctrl_held:
             self.keyboard_uinput.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 1)
@@ -159,7 +159,7 @@ class WheelKeys:
         self.scroll_uinput.write(ecodes.EV_REL, ecodes.REL_WHEEL_HI_RES,
                                  direction * WHEEL_UNITS_PER_DETENT)
         self.scroll_uinput.syn()
-        self._last_pinch = now
+        self._last_pinch = current_time
 
     def release_pinch(self):
         if self.ctrl_held:

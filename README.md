@@ -186,8 +186,18 @@ are covered by decisions, not by screenshots, and known limits are written as
 tests. The per-file inventory and the fake pads for the manual end-to-end pass are
 in [docs/TESTING.md](docs/TESTING.md).
 
+The overlay also has an opt-in graphical test on X11 or XWayland:
+
+```sh
+python3 tests/test_overlay_input.py --x11
+```
+
+It checks that the mapped guide keeps an empty input region so clicks pass
+through to the applications underneath.
+
 ## Reading
 
+- [docs/LEITURA-DO-CODIGO.md](docs/LEITURA-DO-CODIGO.md) — code-reading guide in Portuguese
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — process model, modules, layout, requirements
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — service, D-Bus, permissions, logs, update, uninstall
 - [docs/TESTING.md](docs/TESTING.md) — test inventory and manual tools

@@ -25,18 +25,18 @@ class ResizeMoveArea:
         self.pad_x_range = max(1, x_axis.max - x_axis.min)
         self.pad_y_range = max(1, y_axis.max - y_axis.min)
         self.anchor_slot = None
-        self.prev_baseline = None  # (moving-pair distance, midpoint x, y)
+        self.previous_baseline = None  # (moving-pair distance, midpoint x, y)
         self.has_changes = False
 
     # -- corner anchor ------------------------------------------------------
-    def _corner_depth(self, x, y):
+    def _corner_depth(self, pad_x, pad_y):
         """Distance to the nearest pad corner when the point lies inside a
         corner zone; None otherwise."""
-        dx = min(abs(x - self.x_axis.min), abs(x - self.x_axis.max))
-        dy = min(abs(y - self.y_axis.min), abs(y - self.y_axis.max))
-        if dx <= CORNER_X_ZONE * self.pad_x_range \
-                and dy <= CORNER_Y_ZONE * self.pad_y_range:
-            return math.hypot(dx, dy)
+        corner_distance_x = min(abs(pad_x - self.x_axis.min), abs(pad_x - self.x_axis.max))
+        corner_distance_y = min(abs(pad_y - self.y_axis.min), abs(pad_y - self.y_axis.max))
+        if corner_distance_x <= CORNER_X_ZONE * self.pad_x_range \
+                and corner_distance_y <= CORNER_Y_ZONE * self.pad_y_range:
+            return math.hypot(corner_distance_x, corner_distance_y)
         return None
 
     def _pick_anchor(self, positions):
@@ -46,8 +46,8 @@ class ResizeMoveArea:
                 and self._corner_depth(*positions[self.anchor_slot]) is not None:
             return self.anchor_slot
         best_slot, best_depth = None, None
-        for slot, (x, y) in positions.items():
-            depth = self._corner_depth(x, y)
+        for slot, (pad_x, pad_y) in positions.items():
+            depth = self._corner_depth(pad_x, pad_y)
             if depth is not None and (best_depth is None or depth < best_depth):
                 best_slot, best_depth = slot, depth
         self.anchor_slot = best_slot
@@ -58,51 +58,52 @@ class ResizeMoveArea:
         if self.has_changes:
             self.commit(self.screen_area)
             self.has_changes = False
-        self.prev_baseline = None
+        self.previous_baseline = None
         self.anchor_slot = None
 
     def hold(self):
         """This frame belongs to another 3-finger gesture (undo/toggle):
         forget the baseline so the next applied frame re-baselines instead of
         jumping."""
-        self.prev_baseline = None
+        self.previous_baseline = None
 
     # -- frame ---------------------------------------------------------------
-    def frame(self, ids, pts, now):
-        if len(pts) != 3:
+    def frame(self, finger_ids, finger_points, current_time):
+        if len(finger_points) != 3:
             self.reset()
             return
-        positions = {slot: (p[0], p[1]) for slot, p in zip(ids, pts)}
+        positions = {slot: (finger_point[0], finger_point[1])
+                     for slot, finger_point in zip(finger_ids, finger_points)}
         anchor = self._pick_anchor(positions)
         if anchor is None:
-            self.prev_baseline = None
+            self.previous_baseline = None
             return
-        movers = [positions[slot] for slot in ids if slot != anchor]
+        movers = [positions[slot] for slot in finger_ids if slot != anchor]
         if len(movers) != 2:
-            self.prev_baseline = None
+            self.previous_baseline = None
             return
         (left_x, left_y), (right_x, right_y) = movers
         finger_distance = math.hypot(right_x - left_x, right_y - left_y)
         midpoint_x = (left_x + right_x) / 2.0
         midpoint_y = (left_y + right_y) / 2.0
-        if self.prev_baseline is None:
-            self.prev_baseline = (finger_distance, midpoint_x, midpoint_y)
+        if self.previous_baseline is None:
+            self.previous_baseline = (finger_distance, midpoint_x, midpoint_y)
             return
-        base_distance, base_x, base_y = self.prev_baseline
-        delta_x = midpoint_x - base_x
-        delta_y = midpoint_y - base_y
+        baseline_distance, baseline_midpoint_x, baseline_midpoint_y = self.previous_baseline
+        delta_x = midpoint_x - baseline_midpoint_x
+        delta_y = midpoint_y - baseline_midpoint_y
         if (abs(delta_x) > JUMP_GUARD * self.pad_x_range
                 or abs(delta_y) > JUMP_GUARD * self.pad_y_range):
-            self.prev_baseline = (finger_distance, midpoint_x, midpoint_y)
+            self.previous_baseline = (finger_distance, midpoint_x, midpoint_y)
             return
         scale = (max(1.0 / MAX_SCALE_STEP,
-                     min(MAX_SCALE_STEP, finger_distance / base_distance))
-                 if base_distance > 0 else 1.0)
+                     min(MAX_SCALE_STEP, finger_distance / baseline_distance))
+                 if baseline_distance > 0 else 1.0)
         area = self.screen_area
         width = (area["x1"] - area["x0"]) * scale
         height = (area["y1"] - area["y0"]) * scale
         if width < MIN_SIZE or height < MIN_SIZE:
-            self.prev_baseline = (finger_distance, midpoint_x, midpoint_y)
+            self.previous_baseline = (finger_distance, midpoint_x, midpoint_y)
             return
         center_x = (area["x0"] + area["x1"]) / 2
         center_y = (area["y0"] + area["y1"]) / 2
@@ -121,4 +122,4 @@ class ResizeMoveArea:
             area.clear()
             area.update(new_area)
             self.has_changes = True
-        self.prev_baseline = (finger_distance, midpoint_x, midpoint_y)
+        self.previous_baseline = (finger_distance, midpoint_x, midpoint_y)

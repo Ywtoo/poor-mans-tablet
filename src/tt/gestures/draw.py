@@ -3,8 +3,43 @@ double-tap hold, Shift held, CapsLock), pad buttons as plain click-drag,
 momentary eraser (right button held) and the persistent eraser MODE toggled by
 "one finger still + the other taps twice quickly"."""
 import math
+from dataclasses import dataclass, field
+from typing import Optional
 
-from ..settings import caps_on, notify
+from ..desktop import notify
+from ..devices.keyboard import caps_on
+
+
+@dataclass
+class ButtonState:
+    left: bool = False
+    right: bool = False
+
+
+@dataclass
+class TapState:
+    time: Optional[float] = None
+    position: Optional[tuple] = None
+
+
+@dataclass
+class StrokeState:
+    active: bool = False
+    start_time: float = 0.0
+    distance: float = 0.0
+    position: Optional[tuple] = None
+    hold_locked: bool = False
+
+
+@dataclass
+class EraserEpisode:
+    first_touch: dict = field(default_factory=dict)
+    movement: dict = field(default_factory=dict)
+    position: dict = field(default_factory=dict)
+    still_anchor: dict = field(default_factory=dict)
+    still_slot: Optional[int] = None
+    tap_count: int = 0
+    last_tap_time: float = 0.0
 
 
 class Drawing:
@@ -13,172 +48,168 @@ class Drawing:
 
     def __init__(self, pointer):
         self.pointer = pointer
-        self.button_state = {"left": False, "right": False}
+        self.button_state = ButtonState()
         self.eraser_mode = False
-        self.last_tap = {"time": None, "position": None}
-        self.stroke = {"active": False, "start_time": 0.0, "distance": 0.0,
-                       "position": None, "hold_locked": False}
-        self.episode = {"first_touch": {}, "movement": {}, "position": {},
-                        "still_anchor": {}, "still_slot": None,
-                        "tap_count": 0, "last_tap_time": 0.0}
+        self.last_tap = TapState()
+        self.stroke = StrokeState()
+        self.episode = EraserEpisode()
 
     # -- inputs -----------------------------------------------------------
     def handle_button(self, code, value, ecodes):
         if code == ecodes.BTN_LEFT:
-            self.button_state["left"] = bool(value)
+            self.button_state.left = bool(value)
         elif code == ecodes.BTN_RIGHT:
-            self.button_state["right"] = bool(value)
+            self.button_state.right = bool(value)
 
     def reset_episode(self):
-        for d in (self.episode["first_touch"], self.episode["movement"],
-                  self.episode["position"], self.episode["still_anchor"]):
-            d.clear()
-        self.episode["still_slot"] = None
-        self.episode["tap_count"] = 0
+        for per_finger_state in (self.episode.first_touch, self.episode.movement,
+                  self.episode.position, self.episode.still_anchor):
+            per_finger_state.clear()
+        self.episode.still_slot = None
+        self.episode.tap_count = 0
 
     # -- episode tracker (runs on every frame, n<=2) -----------------------
-    def _track(self, ids, pts, now, pad_x_range):
-        """Update the eraser-toggle episode; return (active, toggled)."""
+    def _track(self, finger_ids, finger_points, current_time, pad_x_range):
+        """Update the eraser-toggle episode; return whether it owns this frame."""
         still_epsilon = 0.05 * pad_x_range
         episode = self.episode
-        touch = {slot: (p[0], p[1]) for slot, p in zip(ids, pts)}
-        for slot, (x, y) in touch.items():
-            if slot not in episode["first_touch"]:
-                episode["first_touch"][slot] = now
-                episode["movement"][slot] = 0.0
-                episode["still_anchor"][slot] = (x, y, now)
+        touch = {slot: (finger_point[0], finger_point[1])
+                 for slot, finger_point in zip(finger_ids, finger_points)}
+        for slot, (pad_x, pad_y) in touch.items():
+            if slot not in episode.first_touch:
+                episode.first_touch[slot] = current_time
+                episode.movement[slot] = 0.0
+                episode.still_anchor[slot] = (pad_x, pad_y, current_time)
             else:
-                old_x, old_y = episode["position"].get(slot, (x, y))
-                episode["movement"][slot] += math.hypot(x - old_x, y - old_y)
-                still_x, still_y, still_time = episode["still_anchor"][slot]
-                if math.hypot(x - still_x, y - still_y) > still_epsilon:
-                    episode["still_anchor"][slot] = (x, y, now)
-            episode["position"][slot] = (x, y)
+                old_x, old_y = episode.position.get(slot, (pad_x, pad_y))
+                episode.movement[slot] += math.hypot(pad_x - old_x, pad_y - old_y)
+                still_x, still_y, still_time = episode.still_anchor[slot]
+                if math.hypot(pad_x - still_x, pad_y - still_y) > still_epsilon:
+                    episode.still_anchor[slot] = (pad_x, pad_y, current_time)
+            episode.position[slot] = (pad_x, pad_y)
         still_slots = [slot for slot in touch
-                       if now - episode["still_anchor"][slot][2] >= 0.3]
-        toggled = False
-        lifted = [slot for slot in list(episode["first_touch"])
+                       if current_time - episode.still_anchor[slot][2] >= 0.3]
+        lifted = [slot for slot in list(episode.first_touch)
                   if slot not in touch]
         for slot in lifted:
-            tap_age = now - episode["first_touch"].get(slot, now)
-            quick_tap = (slot != episode["still_slot"]
-                         and episode["still_slot"] in touch
+            tap_age = current_time - episode.first_touch.get(slot, current_time)
+            quick_tap = (slot != episode.still_slot
+                         and episode.still_slot in touch
                          and tap_age < 0.35
-                         and episode["movement"].get(slot, 9e9)
+                         and episode.movement.get(slot, 9e9)
                          < 0.12 * pad_x_range)
             if quick_tap:
-                if (episode["tap_count"]
-                        and now - episode["last_tap_time"] < 0.7):
-                    episode["tap_count"] += 1
+                if (episode.tap_count
+                        and current_time - episode.last_tap_time < 0.7):
+                    episode.tap_count += 1
                 else:
-                    episode["tap_count"] = 1
-                episode["last_tap_time"] = now
-                if episode["tap_count"] >= 2:
-                    episode["tap_count"] = 0
-                    episode["still_slot"] = None
+                    episode.tap_count = 1
+                episode.last_tap_time = current_time
+                if episode.tap_count >= 2:
+                    episode.tap_count = 0
+                    episode.still_slot = None
                     self.eraser_mode = not self.eraser_mode
-                    toggled = True
                     print(f"eraser mode: {'ON' if self.eraser_mode else 'OFF'} "
                           "(still finger + two quick taps)", flush=True)
                     notify("ERASER MODE — same gesture again to draw"
                            if self.eraser_mode else "DRAW MODE")
-            for d in (episode["first_touch"], episode["movement"],
-                      episode["position"], episode["still_anchor"]):
-                d.pop(slot, None)
+            for per_finger_state in (episode.first_touch, episode.movement,
+                      episode.position, episode.still_anchor):
+                per_finger_state.pop(slot, None)
         if not touch:
-            episode["still_slot"] = None
-            episode["tap_count"] = 0
-        elif (episode["still_slot"] is not None
-                and episode["still_slot"] not in touch):
-            episode["still_slot"] = None
-            episode["tap_count"] = 0
+            episode.still_slot = None
+            episode.tap_count = 0
+        elif (episode.still_slot is not None
+                and episode.still_slot not in touch):
+            episode.still_slot = None
+            episode.tap_count = 0
         episode_active = False
         if len(touch) == 2 and still_slots:
             still_slot = still_slots[0]
-            episode["still_slot"] = still_slot
+            episode.still_slot = still_slot
             tappers = [slot for slot in touch if slot != still_slot]
-            if (episode["tap_count"] > 0
+            if (episode.tap_count > 0
                     or (tappers
-                        and now - episode["first_touch"][tappers[0]] < 0.4)):
+                        and current_time - episode.first_touch[tappers[0]] < 0.4)):
                 episode_active = True
-        elif (episode["tap_count"] > 0 and len(touch) == 1
-                and episode["still_slot"] in touch):
+        elif (episode.tap_count > 0 and len(touch) == 1
+                and episode.still_slot in touch):
             episode_active = True
-        return episode_active, toggled
+        return episode_active
 
     # -- frame dispatch -----------------------------------------------------
-    def frame(self, ids, pts, now, pad_x_range, shift_held):
+    def frame(self, finger_ids, finger_points, current_time, pad_x_range, shift_held):
         """Call for frames with 0, 1 or 2 fingers. Returns True if this frame
         belongs to the eraser-toggle episode (2-finger gestures like scroll
         should be suppressed)."""
-        episode_active, _toggled = self._track(ids, pts, now, pad_x_range)
-        n = len(pts)
-        if n == 2:
+        episode_active = self._track(finger_ids, finger_points, current_time, pad_x_range)
+        finger_count = len(finger_points)
+        if finger_count == 2:
             self.pointer.hide()
-            self.stroke["active"] = False
-            self.stroke["hold_locked"] = False
-            self.last_tap["time"] = None
+            self.stroke.active = False
+            self.stroke.hold_locked = False
+            self.last_tap.time = None
             return episode_active
-        if n == 1:
-            p = pts[0]
+        if finger_count == 1:
+            finger_point = finger_points[0]
             if episode_active:
-                self.pointer.cursor_frame(p[0], p[1])
+                self.pointer.cursor_frame(finger_point[0], finger_point[1])
                 return True
-            if not self.stroke["active"]:
-                self.stroke["active"] = True
-                self.stroke["start_time"] = now
-                self.stroke["distance"] = 0.0
-                self.stroke["position"] = p
-                if (self.last_tap["time"] is not None
-                        and now - self.last_tap["time"] < 0.35
-                        and math.hypot(p[0] - self.last_tap["position"][0],
-                                       p[1] - self.last_tap["position"][1])
+            if not self.stroke.active:
+                self.stroke.active = True
+                self.stroke.start_time = current_time
+                self.stroke.distance = 0.0
+                self.stroke.position = finger_point
+                if (self.last_tap.time is not None
+                        and current_time - self.last_tap.time < 0.35
+                        and math.hypot(finger_point[0] - self.last_tap.position[0],
+                                       finger_point[1] - self.last_tap.position[1])
                         < 0.15 * pad_x_range):
-                    self.stroke["hold_locked"] = True
-                self.last_tap["time"] = None
+                    self.stroke.hold_locked = True
+                self.last_tap.time = None
             else:
-                if self.stroke["position"] is not None:
-                    self.stroke["distance"] += math.hypot(
-                        p[0] - self.stroke["position"][0],
-                        p[1] - self.stroke["position"][1])
-                self.stroke["position"] = p
+                if self.stroke.position is not None:
+                    self.stroke.distance += math.hypot(
+                        finger_point[0] - self.stroke.position[0],
+                        finger_point[1] - self.stroke.position[1])
+                self.stroke.position = finger_point
             # "Drawing trigger": explicit intent to paint rather than point.
             # A plain pad button press is NOT enough — that becomes a normal
             # click-drag so windows move and text selects as expected.
             drawing_trigger = (caps_on() or shift_held
-                               or self.stroke["hold_locked"])
+                               or self.stroke.hold_locked)
             if drawing_trigger:
                 self.pointer.draw_frame(
-                    p[0], p[1], True,
-                    self.button_state["right"] or self.eraser_mode)
+                    finger_point[0], finger_point[1], True,
+                    self.button_state.right or self.eraser_mode)
             else:
                 # Pointer mode: the device is always in proximity, so the
                 # system cursor stays visible; pad buttons become BTN_LEFT/RIGHT.
                 self.pointer.cursor_frame(
-                    p[0], p[1],
-                    left=self.button_state["left"],
-                    right=self.button_state["right"])
+                    finger_point[0], finger_point[1],
+                    left=self.button_state.left,
+                    right=self.button_state.right)
             return False
         # no fingers left
-        if self.stroke["active"]:
-            quick_tap = (not self.stroke["hold_locked"]
-                         and now - self.stroke["start_time"] < 0.25
-                         and self.stroke["distance"] < 0.08 * pad_x_range
-                         and self.stroke["position"] is not None)
+        if self.stroke.active:
+            quick_tap = (not self.stroke.hold_locked
+                         and current_time - self.stroke.start_time < 0.25
+                         and self.stroke.distance < 0.08 * pad_x_range
+                         and self.stroke.position is not None)
             if quick_tap:
-                self.last_tap["time"] = now
-                self.last_tap["position"] = self.stroke["position"]
+                self.last_tap.time = current_time
+                self.last_tap.position = self.stroke.position
             else:
-                self.last_tap["time"] = None
-            self.stroke["active"] = False
-            self.stroke["hold_locked"] = False
+                self.last_tap.time = None
+            self.stroke.active = False
+            self.stroke.hold_locked = False
         self.pointer.hide()
         return episode_active
 
     def on_three_fingers(self):
         """3+ fingers down: hide the tool, clear the stroke bookkeeping."""
         self.pointer.hide()
-        self.stroke["active"] = False
-        self.stroke["hold_locked"] = False
-        self.last_tap["time"] = None
+        self.stroke.active = False
+        self.stroke.hold_locked = False
+        self.last_tap.time = None
         self.reset_episode()

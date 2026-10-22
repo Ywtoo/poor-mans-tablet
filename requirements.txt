@@ -25,3 +25,6 @@ python-xlib>=0.31
 # gi + GTK3: the resident service (hotkey + D-Bus) and the blue area overlay.
 # Without it `poor-mans-tablet run` does not start (the shortcut stops working).
 PyGObject>=3.42
+
+# Empty GTK input region: keeps the area guide click-through after mapping.
+pycairo>=1.20

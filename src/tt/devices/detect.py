@@ -2,7 +2,7 @@
 the session type."""
 import os
 
-from ..settings import refresh_display_env
+from ..desktop import refresh_display_env
 
 
 # The word every pad name carries somewhere — and it wins over the exclusions
@@ -21,17 +21,17 @@ def _span(device, axis):
     """Size of an absolute axis' range: 0 when the device lacks the axis
     (kernels answer EVIOCGABS with EINVAL instead of a zeroed struct)."""
     try:
-        info = device.absinfo(axis)
+        axis_info = device.absinfo(axis)
     except (OSError, KeyError):
         return 0
-    return max(0, info.max - info.min)
+    return max(0, axis_info.max - axis_info.min)
 
 
 def _name_rank(device):
     name = device.name.lower()
-    if any(h in name for h in PAD_WORD_HINTS):
+    if any(name_hint in name for name_hint in PAD_WORD_HINTS):
         return 2
-    return 1 if any(h in name for h in PAD_NAME_HINTS) else 0
+    return 1 if any(name_hint in name for name_hint in PAD_NAME_HINTS) else 0
 
 
 def _looks_like_pad(device):
@@ -43,13 +43,13 @@ def _looks_like_pad(device):
         return False
     # A name that says "pad" wins over the exclusions: the Apple trackpad node
     # is "Apple Internal Keyboard / Trackpad", for instance.
-    if not any(h in name for h in PAD_WORD_HINTS) and \
-            any(h in name for h in NOT_PAD_NAME_HINTS):
+    if not any(name_hint in name for name_hint in PAD_WORD_HINTS) and \
+            any(name_hint in name for name_hint in NOT_PAD_NAME_HINTS):
         return False
     keys = device.capabilities().get(ecodes.EV_KEY, [])
     tools = (ecodes.BTN_TOOL_FINGER, ecodes.BTN_TOOL_DOUBLETAP,
              ecodes.BTN_TOOL_TRIPLETAP, ecodes.BTN_TOOL_QUADTAP)
-    if not any(t in keys for t in tools):
+    if not any(tool_code in keys for tool_code in tools):
         return False
     return (_span(device, ecodes.ABS_MT_POSITION_X) > 0
             and _span(device, ecodes.ABS_MT_POSITION_Y) > 0)
@@ -65,21 +65,21 @@ def _has_mt(device):
 def _open_nodes(keep):
     """Open every evdev node `keep` accepts; the rest are closed again."""
     from evdev import InputDevice, list_devices
-    found = []
+    matching_devices = []
     for path in list_devices():
         try:
             device = InputDevice(path)
         except OSError:
             continue
         try:
-            take = keep(device)
+            accepted = keep(device)
         except (OSError, KeyError):
-            take = False
-        if take:
-            found.append(device)
+            accepted = False
+        if accepted:
+            matching_devices.append(device)
         else:
             device.close()
-    return found
+    return matching_devices
 
 
 def find_pad(name_hint=None):
@@ -92,27 +92,27 @@ def find_pad(name_hint=None):
     without anyone editing the config.
     """
     nodes = _open_nodes(_has_mt)
-    picked = None
-    hint = (name_hint or "").lower()
-    if hint:
-        picked = next((d for d in nodes
-                       if hint in d.name.lower()
-                       and "virtual" not in d.name.lower()), None)
-    if picked is None:
-        pads = [d for d in nodes if _looks_like_pad(d)]
-        if pads:
-            picked = max(pads, key=_name_rank)
+    selected_device = None
+    normalized_hint = (name_hint or "").lower()
+    if normalized_hint:
+        selected_device = next((device for device in nodes
+                       if normalized_hint in device.name.lower()
+                       and "virtual" not in device.name.lower()), None)
+    if selected_device is None:
+        touchpads = [device for device in nodes if _looks_like_pad(device)]
+        if touchpads:
+            selected_device = max(touchpads, key=_name_rank)
     for device in nodes:
-        if device is not picked:
+        if device is not selected_device:
             device.close()
-    return picked
+    return selected_device
 
 
 def mt_device_names():
     """Names of every multitouch node seen, pad or not: the list to pick a
     deviceName from when detection chooses the wrong one."""
     from evdev import InputDevice, ecodes, list_devices
-    out = []
+    device_names = []
     for path in list_devices():
         try:
             device = InputDevice(path)
@@ -124,8 +124,8 @@ def mt_device_names():
         finally:
             device.close()
         if is_mt and "virtual" not in name.lower():
-            out.append(name)
-    return out
+            device_names.append(name)
+    return device_names
 
 
 def pad_ranges(device):

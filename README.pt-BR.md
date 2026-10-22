@@ -186,8 +186,17 @@ são cobertos por decisões, não por capturas de tela, e os limites conhecidos 
 escritos como teste. O inventário por arquivo e os pads falsos usados na passada
 manual de ponta a ponta estão em [docs/TESTING.md](docs/TESTING.md) (em inglês).
 
+O teste gráfico do overlay é separado e exige uma sessão X11 ou XWayland:
+
+```sh
+python3 tests/test_overlay_input.py --x11
+```
+
+Ele verifica se o guia continua deixando os cliques passarem depois de aparecer.
+
 ## Para ler mais
 
+- [docs/LEITURA-DO-CODIGO.md](docs/LEITURA-DO-CODIGO.md) — por onde começar e onde alterar cada comportamento
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — modelo de processos, módulos, estrutura, requisitos
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — serviço, D-Bus, permissões, logs, atualização e desinstalação
 - [docs/TESTING.md](docs/TESTING.md) — inventário de testes e ferramentas manuais

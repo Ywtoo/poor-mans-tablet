@@ -15,6 +15,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -33,17 +34,15 @@ FULL = {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}
 CFG = {"invertX": False, "invertY": False}
 
 
-def tablet(area=FULL, cfg=None, screen=(2560, 1600)):
+def tablet(area=FULL, config=None):
     """Pointer without a uinput node: the writes go to a list."""
     obj = object.__new__(Pointer)
     obj.x_axis, obj.y_axis = X_AXIS, Y_AXIS
-    obj.cfg = cfg or dict(CFG)
+    obj.config = config or dict(CFG)
     obj.screen_area = area
-    obj.screen_w, obj.screen_h = screen
     obj.writes = []
     obj.uinput = RecordingDevice(obj.writes)
     obj.key_events = {ecodes.BTN_LEFT, ecodes.BTN_RIGHT, ecodes.BTN_MIDDLE}
-    obj.last_px = obj.last_py = 0
     obj._left_down = obj._right_down = False
     return obj
 
@@ -83,7 +82,7 @@ class ScreenMapping(unittest.TestCase):
         self.assertEqual(dev.map_pos(-500, 99999)[2], (0.0, 1.0))
 
     def test_the_invert_options_flip_the_axis_before_mapping(self):
-        dev = tablet(cfg={"invertX": True, "invertY": False})
+        dev = tablet(config={"invertX": True, "invertY": False})
         self.assertEqual(dev.map_pos(0, 0)[2][0], 1.0)
         self.assertEqual(dev.map_pos(PAD_X, 0)[2][0], 0.0)
 
@@ -159,9 +158,9 @@ class FingerFrames(unittest.TestCase):
             (ecodes.ABS_MT_TRACKING_ID, 8),
             (ecodes.ABS_MT_POSITION_X, 900), (ecodes.ABS_MT_POSITION_Y, 1000),
             (ecodes.SYN_REPORT, 0))
-        ids, pts = tracker.snapshot()
-        self.assertEqual(ids, [0, 1])
-        self.assertEqual([(p[0], p[1]) for p in pts], [(300, 400), (900, 1000)])
+        finger_ids, finger_points = tracker.snapshot()
+        self.assertEqual(finger_ids, [0, 1])
+        self.assertEqual([(p[0], p[1]) for p in finger_points], [(300, 400), (900, 1000)])
 
     def test_a_finger_leaving_does_not_move_the_others(self):
         tracker = self.events(
@@ -172,9 +171,9 @@ class FingerFrames(unittest.TestCase):
             (ecodes.SYN_REPORT, 0),
             (ecodes.ABS_MT_SLOT, 1), (ecodes.ABS_MT_TRACKING_ID, -1),
             (ecodes.SYN_REPORT, 0))
-        ids, pts = tracker.snapshot()
-        self.assertEqual(ids, [0])
-        self.assertEqual([(p[0], p[1]) for p in pts], [(300, 400)])
+        finger_ids, finger_points = tracker.snapshot()
+        self.assertEqual(finger_ids, [0])
+        self.assertEqual([(p[0], p[1]) for p in finger_points], [(300, 400)])
 
     def test_the_touch_start_is_the_first_y_reported_for_that_finger(self):
         """The on/off gesture measures the sweep from where the finger landed."""
@@ -183,10 +182,10 @@ class FingerFrames(unittest.TestCase):
             (ecodes.ABS_MT_POSITION_X, 200), (ecodes.ABS_MT_POSITION_Y, 100),
             (ecodes.SYN_REPORT, 0),
             (ecodes.ABS_MT_POSITION_Y, 1800), (ecodes.SYN_REPORT, 0))
-        _ids, pts = tracker.snapshot()
-        self.assertEqual(pts[0][2], 100)
-        self.assertEqual(pts[0][1], 1800)
-        self.assertIsNotNone(pts[0][3])
+        _finger_ids, finger_points = tracker.snapshot()
+        self.assertEqual(finger_points[0][2], 100)
+        self.assertEqual(finger_points[0][1], 1800)
+        self.assertIsNotNone(finger_points[0][3])
 
     def test_a_frame_is_only_reported_at_syn_report(self):
         tracker = FingerTracker(X_AXIS, Y_AXIS)
@@ -370,14 +369,54 @@ class PermissionBridge(unittest.TestCase):
         cli.RUN_DIR = Path(tmp.name)
         cli.LOG_FILE = Path(tmp.name, "daemon.log")
         started = []
+        logs = []
+
+        def fake_popen(cmd, **kwargs):
+            started.append(cmd)
+            logs.append(kwargs["stdout"])
+            self.assertFalse(logs[-1].closed)
+
         cli.subprocess = types.SimpleNamespace(
-            Popen=lambda cmd, **_kwargs: started.append(cmd))
+            Popen=fake_popen)
         cli._needs_sg = lambda: True
         self.assertTrue(cli.spawn_serve())
         self.assertEqual(started[-1][:2], ["sg", "input"])
         cli._needs_sg = lambda: False
         self.assertTrue(cli.spawn_serve())
         self.assertEqual(started[-1][-1], "serve")
+        self.assertTrue(all(log.closed for log in logs))
+
+
+class AreaResetCommands(unittest.TestCase):
+    def test_reset_preserves_preferences_and_only_reselect_restarts(self):
+        for command in (cli.recalibrate, cli.reselect):
+            for pid in (None, 1234):
+                with self.subTest(command=command.__name__, pid=pid):
+                    config = {"screen": {"x0": 0.2, "y0": 0.2,
+                                      "x1": 0.8, "y1": 0.8},
+                           "calibrated": True, "invertX": True,
+                           "deviceName": "My Touchpad"}
+                    with (patch.object(cli, "load_cfg", return_value=config),
+                          patch.object(cli, "save_cfg") as save,
+                          patch.object(cli, "running_pid", return_value=pid),
+                          patch.object(cli.os, "kill") as kill,
+                          patch.object(cli.time, "sleep") as sleep,
+                          patch.object(cli, "notify"),
+                          patch.object(cli, "spawn_serve", return_value=True) as spawn):
+                        command()
+                        save.assert_called_once_with({
+                            "screen": FULL, "calibrated": False,
+                            "invertX": True, "deviceName": "My Touchpad"})
+                        if pid:
+                            kill.assert_called_once_with(pid, cli.signal.SIGTERM)
+                            sleep.assert_called_once_with(0.5)
+                        else:
+                            kill.assert_not_called()
+                            sleep.assert_not_called()
+                        if command is cli.reselect:
+                            spawn.assert_called_once_with()
+                        else:
+                            spawn.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

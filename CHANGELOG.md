@@ -7,6 +7,27 @@ prints the tag or commit of the code that is actually installed, and
 Versioning is semantic, and `0.x` means what it says: the features are all
 there, and the combination of hardware and desktop it has been run on is one.
 
+## Unreleased
+
+- Share keyboard discovery and per-device held keys between the resident service
+  and tablet session, including releasing modifiers on disconnection.
+- Move gesture priority into `gestures/router.py`; separate configuration,
+  runtime files and desktop integration into their own modules.
+- Replace drawing state dictionaries with dataclasses and expand abbreviated
+  variable names throughout the application.
+- Give tablet sessions explicit prepare/run/close steps and separate the area
+  border, help text and minimap into plain drawing functions.
+- Remove the unused mouse-based area selector from the guide and share its
+  display environment setup with the rest of the application.
+- Fix the guide intercepting clicks after GTK maps its window: keep an empty
+  input region in GTK and reapply the X11 shape after mapping.
+- Close the parent's log handle after spawning a tablet session and share the
+  area-reset routine between `calibrate` and `reselect`.
+- Add a Portuguese code-reading guide and tests for keyboard handling, gesture
+  priority, area-reset commands and the real overlay input region.
+- Validation: 107 tests without hardware, plus one opt-in GTK/X11 test. Standard
+  discovery reports 108 tests with the graphical test skipped.
+
 ## 0.1.0 — 2026-10-18 · first public beta
 
 Everything below is how it runs daily on KDE Plasma 6 / Wayland (Nobara/Fedora,

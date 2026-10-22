@@ -14,7 +14,7 @@ user (systemd --user)
 │   ├─ finds the pad by capability (MT on X+Y + finger tools; skips touchscreens,
 │   │     keyboards and its own virtual nodes); config deviceName is an override only
 │   ├─ EVIOCGRAB on /dev/input/eventN of the pad (the physical touchpad freezes)
-│   ├─ loop select([pad, keyboards...], 1 s) → on every SYN_REPORT decides by live fingers
+│   ├─ loop select([pad, keyboards...], 1 s) → GestureRouter on every SYN_REPORT
 │   │    0-2 fingers → Drawing.frame (+ Scroll.frame when exactly 2 and not inside an
 │   │                 eraser episode) · ResizeMoveArea.frame · Undo.on_finger_count
 │   │    3 fingers   → Drawing.on_three_fingers, Scroll.reset, Undo, PowerToggle
@@ -29,13 +29,13 @@ user (systemd --user)
 │
 └─ calib_overlay.py  (child of serve, needs an X connection: X11 or XWayland)
     └─ GTK3 + GdkX11 + Xlib (shape extension) — undecorated window kept on top,
-       click-through through an EMPTY input shape; polls calib.json → border of the
+       click-through through an EMPTY GTK input region and X11 input shape;
+       polls calib.json → border of the
        active area, minimap and live dot; exits by itself when the state file has
-       been gone for 0.6 s. The interactive "select" mode is still in
-       the file, but nothing writes mode:"select", so today the area is only
-       adjusted with the 3-finger gesture. AreaOverlay restarts it while it keeps
-       dying and gives up after 3 exits, so a session without any X server just
-       loses the guide.
+       been gone for 0.6 s. The area is adjusted with the 3-finger gesture;
+       the overlay only displays it and never captures input.
+       AreaOverlay restarts it after a crash and gives up after 3 exits,
+       so a session without any X server just loses the guide.
 ```
 
 Input chain: kernel evdev → libinput → KWin (Wayland) → any application, like a common
@@ -59,18 +59,22 @@ output keeps the raw finger deltas, so the tuned scroll travel never shifts by a
 ## Modules
 
 The code is modular: `devices/` is everything that talks to the kernel, `gestures/` is
-everything that decides what a frame of fingers means, and the root of `tt/` is everything
-that is a process.
+everything that decides what a frame of fingers means, and the root of `tt/`
+contains process entry points, configuration and desktop integration.
 
 - `tt/cli.py` — the commands: toggle, area reset, spawning the `serve` child
 - `tt/service.py` — the resident service: keyboard hotkeys, the pad watcher while OFF,
   and the D-Bus interface
-- `tt/tablet.py` — the `serve` loop: grab the pad and hand every finger frame to the
-  gesture modules
-- `tt/settings.py` — settings, paths, notify, pid/calib files, CapsLock, version marker
+- `tt/tablet.py` — `serve()` prepares, runs and closes a `TabletSession`;
+  device setup, event reading and cleanup have separate methods
+- `tt/settings.py` — configuration defaults, load/save and application paths
+- `tt/runtime.py` — PID status, overlay state file and installed version
+- `tt/desktop.py` — display environment and notifications
 - `tt/geometry.py` — the mapped-area math that keeps the pad's physical aspect
 - `tt/devices/detect.py` — finds the touchpad from its capabilities (with `deviceName` as
   an override), its axis ranges, screen size, session type
+- `tt/devices/keyboard.py` — shared keyboard discovery, per-device held keys and CapsLock LED
+- `tt/devices/events.py` — drain pending evdev events
 - `tt/devices/fingers.py` — protocol B parser (slot/tracking id/position) producing live
   finger frames (used by the serve loop and by the watcher)
 - `tt/devices/pointer.py` — what moves on screen: the absolute-pointer uinput device;
@@ -78,12 +82,15 @@ that is a process.
   like a click
 - `tt/devices/wheel_keys.py` — the wheel uinput (scroll + pinch zoom) and the keyboard
   uinput (Ctrl+Z), plus reading the system scroll direction
+- `tt/gestures/router.py` — priority between drawing, eraser, scroll, undo, power and area gestures
 - `tt/gestures/draw.py` — tap/stroke/buttons/eraser mode (1–2 fingers)
 - `tt/gestures/scroll.py` — 2-finger scroll **and** pinch zoom
 - `tt/gestures/resize_area.py` — resize/move the area: corner anchor + 2 movers
 - `tt/gestures/undo.py` — quick 3-finger tap = Ctrl+Z
 - `tt/gestures/power_toggle.py` — side band + vertical sweep = on/off
 - `tt/ui/overlay.py` — the overlay process (spawn, restart policy)
+- `tt/ui/overlay_drawing.py` — drawing functions for the area border, help and minimap;
+  no GTK window lifecycle or shared window state
 
 ## Layout
 
@@ -91,10 +98,14 @@ that is a process.
 src/poor-mans-tablet              thin launcher (finds the tt/ package, calls tt.cli.main)
 src/calib_overlay.py              GTK3/X11 overlay (the blue area guide)
 src/tt/                           the package above
+tests/test_gesture_router.py      priority between competing gestures
+tests/test_keyboard_monitor.py    keyboard discovery, modifiers and disconnection
 tests/test_gestures_scroll.py     2-finger scroll and pinch zoom
 tests/test_gestures_draw.py       1-2 finger decisions: point / click / draw / erase
 tests/test_gestures_three_finger.py  area resize+move, undo tap, power toggle
 tests/test_devices_and_overlay.py mapping, button sequence, MT parser, pad detection, guide
+tests/test_overlay_input.py       opt-in GTK/X11 click-through regression test
+tests/test_tablet_session.py      click forwarding, emergency exit and device cleanup
 tests/gesturepad.py               fake pad with a full scenario, for manual E2E
 tests/fakepad.py                  fake pad with a repeated stroke, for manual E2E
 requirements.txt                  Python dependencies
@@ -114,6 +125,12 @@ media/                            the demo clips (see media/README.md)
   `notify-send` (libnotify), `sg`/shadow-utils (the permission bridge until a new login),
   D-Bus/Gio (the `Toggle`/`Status` interface).
 
+The guide's empty input region is registered with GTK using `cairo.Region()`
+and its X11 shape is reapplied on `map-event`. Applying only a raw X11 shape
+during `realize` is insufficient: GTK can overwrite it while mapping the
+window, causing the full-screen guide to intercept mouse and touchpad clicks.
+The opt-in test in [TESTING.md](TESTING.md) checks the actual mapped X11 region.
+
 Why the pinch waits ~35 ms before the first wheel beat: a Wayland client gets modifier
 state through `wl_keyboard.modifiers`, which is asynchronous. Sending Ctrl+wheel in the
 same instant meant the app still saw a plain scroll — on the machine this was written on,
@@ -122,7 +139,8 @@ user's hands never leave the pad. Ctrl stays latched for the whole gesture and i
 in `reset()`/`close()`.
 
 Requirements: `python3-evdev`, `python3-xlib` (screen resolution), PyGObject + GTK3 (the
-`Gtk-3.0`/`GdkX11-3.0` typelibs: service and overlay), `libnotify`/`notify-send`, `sg` from
+`Gtk-3.0`/`GdkX11-3.0` typelibs: service and overlay), pycairo (the guide's empty
+input region), `libnotify`/`notify-send`, `sg` from
 shadow-utils (`install.sh` resolves it through PATH instead of hardcoding the path), and
 the `input` group + access to `/dev/uinput`. `root_setup.sh` does the root part once:
 `modprobe uinput` + `/etc/modules-load.d/poor-mans-tablet.conf` (with the module unloaded
@@ -140,6 +158,8 @@ What breaks without each dependency:
   (hotkey watcher + D-Bus interface) and the overlay. Without them the hotkey does nothing
   and there is no area guide; `toggle` from the command line still works.
 - `libnotify` (`notify-send`) — otherwise you see no on/off message at all.
+- pycairo (`cairo`) — the guide cannot start without it; the tablet process and
+  resident hotkeys can still run.
 
 `requirements.txt` has the pip equivalents.
 

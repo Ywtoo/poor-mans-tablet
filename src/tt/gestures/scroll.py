@@ -16,7 +16,6 @@ short windows, and re-decided continuously, so a slow or drifting pinch still
 zooms instead of being locked out by its first frame.
 """
 import math
-import time
 
 # ── scroll tuning ──────────────────────────────────────────────────────────────
 # Delay (s) before emitting the first scroll events when 2 fingers land.
@@ -66,149 +65,167 @@ class Scroll:
         self._reset_state()
         self.wheel_keys.reset()
 
-    def frame(self, pts, now):
-        if len(pts) != 2:
+    def frame(self, finger_points, current_time):
+        if len(finger_points) != 2:
             self.reset()
             return
 
-        rx = (pts[0][0] + pts[1][0]) / 2.0
-        ry = (pts[0][1] + pts[1][1]) / 2.0
-        rs = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+        centroid_x = (finger_points[0][0] + finger_points[1][0]) / 2.0
+        centroid_y = (finger_points[0][1] + finger_points[1][1]) / 2.0
+        finger_spread = math.hypot(
+            finger_points[1][0] - finger_points[0][0],
+            finger_points[1][1] - finger_points[0][1],
+        )
 
-        if self._prev_cx is None:
+        if self._previous_centroid_x is None:
             # First frame of this 2-finger stroke — record start time and position
-            self._prev_cx, self._prev_cy = rx, ry
-            self._fx, self._fy, self._fs = rx, ry, rs
-            self._pf_x, self._pf_y, self._pf_s = rx, ry, rs
-            self._stroke_start = now
-            self._accum_dx = self._accum_dy = 0.0
+            self._previous_centroid_x, self._previous_centroid_y = centroid_x, centroid_y
+            (self._filtered_centroid_x, self._filtered_centroid_y,
+             self._filtered_spread) = centroid_x, centroid_y, finger_spread
+            (self._previous_filtered_x, self._previous_filtered_y,
+             self._previous_filtered_spread) = centroid_x, centroid_y, finger_spread
+            self._stroke_start = current_time
+            self._accumulated_horizontal_movement = self._accumulated_vertical_movement = 0.0
             self._axis_lock = None          # 'x', 'y', or 'free'
             self._mode = None               # 'scroll' or 'pinch'
-            self._pinch_accum = 0.0
-            self._spread_win = self._move_win = 0.0
-            self._prev_t = now
+            self._accumulated_pinch = 0.0
+            self._spread_window = self._movement_window = 0.0
+            self._previous_frame_time = current_time
             return
 
-        dt = max(now - self._prev_t, 1e-4)
-        self._prev_t = now
+        frame_duration = max(current_time - self._previous_frame_time, 1e-4)
+        self._previous_frame_time = current_time
 
         # Raw deltas drive the scroll output, untouched.
-        dcx = rx - self._prev_cx
-        dcy = ry - self._prev_cy
-        self._prev_cx, self._prev_cy = rx, ry
+        centroid_delta_x = centroid_x - self._previous_centroid_x
+        centroid_delta_y = centroid_y - self._previous_centroid_y
+        self._previous_centroid_x, self._previous_centroid_y = centroid_x, centroid_y
 
         # Sanity: a raw jump larger than 20% of the pad is a finger lift/land
         # glitch. Reseed the filter instead of smearing it across frames.
-        if abs(dcx) > 0.20 * self.pad_x_range or \
-           abs(dcy) > 0.20 * self.pad_y_range:
-            self._fx, self._fy, self._fs = rx, ry, rs
-            self._pf_x, self._pf_y, self._pf_s = rx, ry, rs
+        if abs(centroid_delta_x) > 0.20 * self.pad_x_range or \
+           abs(centroid_delta_y) > 0.20 * self.pad_y_range:
+            (self._filtered_centroid_x, self._filtered_centroid_y,
+             self._filtered_spread) = centroid_x, centroid_y, finger_spread
+            (self._previous_filtered_x, self._previous_filtered_y,
+             self._previous_filtered_spread) = centroid_x, centroid_y, finger_spread
             return
 
         # A low-pass copy feeds only the pinch/scroll decision: per-frame pad
         # jitter at 80 Hz is big enough to drown a real 10-20px/frame spread.
-        self._fx += SMOOTH_ALPHA * (rx - self._fx)
-        self._fy += SMOOTH_ALPHA * (ry - self._fy)
-        self._fs += SMOOTH_ALPHA * (rs - self._fs)
-        fds = self._fs - self._pf_s
-        move_x = self._fx - self._pf_x
-        move_y = self._fy - self._pf_y
-        self._pf_x, self._pf_y, self._pf_s = self._fx, self._fy, self._fs
+        self._filtered_centroid_x += SMOOTH_ALPHA * (centroid_x - self._filtered_centroid_x)
+        self._filtered_centroid_y += SMOOTH_ALPHA * (centroid_y - self._filtered_centroid_y)
+        self._filtered_spread += SMOOTH_ALPHA * (finger_spread - self._filtered_spread)
+        filtered_spread_delta = self._filtered_spread - self._previous_filtered_spread
+        filtered_delta_x = self._filtered_centroid_x - self._previous_filtered_x
+        filtered_delta_y = self._filtered_centroid_y - self._previous_filtered_y
+        (self._previous_filtered_x, self._previous_filtered_y,
+         self._previous_filtered_spread) = (
+            self._filtered_centroid_x, self._filtered_centroid_y, self._filtered_spread)
 
         # ── 3-finger landing protection ──────────────────────────────────────
         # Do not emit any scroll during the first 100ms. If a 3rd finger is landing
-        # to activate/deactivate the tablet, it will hit n==3 and call reset()
+        # to activate/deactivate the tablet, three fingers will call reset()
         # before any scroll ever happens.
-        if now - self._stroke_start < SCROLL_SETTLE_DELAY:
+        if current_time - self._stroke_start < SCROLL_SETTLE_DELAY:
             return
 
         # ── mode classification ──────────────────────────────────────────────
-        centroid_move = math.hypot(move_x / self.pad_x_range,
-                                   move_y / self.pad_y_range)
+        centroid_move = math.hypot(filtered_delta_x / self.pad_x_range,
+                                   filtered_delta_y / self.pad_y_range)
         # Signed, not absolute: a real pinch keeps one sign for the whole
         # gesture, while finger wobble during a scroll cancels itself out.
-        ds_frac = fds / max(self.pad_x_range, self.pad_y_range)
-        self._spread_win = self._spread_win * PINCH_WINDOW_DECAY + ds_frac
-        self._move_win   = self._move_win * PINCH_WINDOW_DECAY + centroid_move
-        spread_flux      = abs(self._spread_win)
+        spread_delta_fraction = filtered_spread_delta / max(self.pad_x_range, self.pad_y_range)
+        self._spread_window = self._spread_window * PINCH_WINDOW_DECAY + spread_delta_fraction
+        self._movement_window   = self._movement_window * PINCH_WINDOW_DECAY + centroid_move
+        spread_flux      = abs(self._spread_window)
 
         if (spread_flux >= PINCH_SPREAD_MIN
-                and spread_flux >= PINCH_SCROLL_RATIO * self._move_win):
+                and spread_flux >= PINCH_SCROLL_RATIO * self._movement_window):
             self._mode = "pinch"
-        elif self._move_win >= SCROLL_MOVE_MIN:
+        elif self._movement_window >= SCROLL_MOVE_MIN:
             # Failing the pinch ratio already means movement dominates, so
             # this is complementary: no dead zone where a stroke does nothing.
             self._mode = "scroll"
 
         # ── pinch handling ───────────────────────────────────────────────────
-        self._pinch_accum += ds_frac
+        self._accumulated_pinch += spread_delta_fraction
         if self._mode == "pinch":
-            fired = 0
-            while (abs(self._pinch_accum) >= PINCH_DETENT
-                    and fired < PINCH_MAX_PER_FRAME):
-                step = 1 if self._pinch_accum > 0 else -1
-                self.wheel_keys.pinch(step)
-                self._pinch_accum -= step * PINCH_DETENT
-                fired += 1
+            emitted_steps = 0
+            while (abs(self._accumulated_pinch) >= PINCH_DETENT
+                    and emitted_steps < PINCH_MAX_PER_FRAME):
+                pinch_direction = 1 if self._accumulated_pinch > 0 else -1
+                self.wheel_keys.pinch(pinch_direction)
+                self._accumulated_pinch -= pinch_direction * PINCH_DETENT
+                emitted_steps += 1
             return
         if self._mode == "scroll":
             # Bleed off spread wobble so it cannot burst out as zoom later.
-            self._pinch_accum *= 0.5
+            self._accumulated_pinch *= 0.5
         if self._mode != "scroll":
             return
 
-        vx = abs(dcx / self.pad_x_range) / dt
-        vy = abs(dcy / self.pad_y_range) / dt
-        v  = math.hypot(vx, vy)
-        gain = self._accel(v)
+        horizontal_speed = abs(centroid_delta_x / self.pad_x_range) / frame_duration
+        vertical_speed = abs(centroid_delta_y / self.pad_y_range) / frame_duration
+        speed  = math.hypot(horizontal_speed, vertical_speed)
+        acceleration_gain = self._accel(speed)
 
-        dx_frac = (dcx / self.pad_x_range) * gain
-        dy_frac = (dcy / self.pad_y_range) * gain
+        horizontal_scroll_fraction = (centroid_delta_x / self.pad_x_range) * acceleration_gain
+        vertical_scroll_fraction = (centroid_delta_y / self.pad_y_range) * acceleration_gain
 
         # ── strict axis lock ─────────────────────────────────────────────────
-        elapsed = now - self._stroke_start
-        adx, ady = abs(dx_frac), abs(dy_frac)
+        elapsed = current_time - self._stroke_start
+        horizontal_magnitude, vertical_magnitude = (
+            abs(horizontal_scroll_fraction), abs(vertical_scroll_fraction))
 
         if elapsed < (SCROLL_SETTLE_DELAY + LOCK_SETTLE):
-            self._accum_dx += adx
-            self._accum_dy += ady
+            self._accumulated_horizontal_movement += horizontal_magnitude
+            self._accumulated_vertical_movement += vertical_magnitude
         else:
             if self._axis_lock is None:
                 # Decide which axis dominates
-                if self._accum_dx == 0 and self._accum_dy == 0:
-                    self._axis_lock = "y" if ady >= adx else "x"
+                if (self._accumulated_horizontal_movement == 0
+                        and self._accumulated_vertical_movement == 0):
+                    self._axis_lock = "y" if vertical_magnitude >= horizontal_magnitude else "x"
                 else:
-                    self._axis_lock = "y" if self._accum_dy >= self._accum_dx else "x"
+                    self._axis_lock = (
+                        "y" if self._accumulated_vertical_movement
+                        >= self._accumulated_horizontal_movement else "x")
 
-            # Check if user is deliberately moving diagonally (needs ≥50% on minority axis)
-            if self._axis_lock in ("x", "y") and adx > 0 and ady > 0:
-                minority = min(adx, ady)
-                majority = max(adx, ady)
-                if majority > 0 and (minority / majority) >= LOCK_RELEASE:
+            # Check whether the secondary axis reaches LOCK_RELEASE of the dominant one.
+            if (self._axis_lock in ("x", "y")
+                    and horizontal_magnitude > 0 and vertical_magnitude > 0):
+                secondary_movement = min(horizontal_magnitude, vertical_magnitude)
+                dominant_movement = max(horizontal_magnitude, vertical_magnitude)
+                if (dominant_movement > 0
+                        and (secondary_movement / dominant_movement) >= LOCK_RELEASE):
                     self._axis_lock = "free"
 
             if self._axis_lock == "x":
-                dy_frac = 0.0
+                vertical_scroll_fraction = 0.0
             elif self._axis_lock == "y":
-                dx_frac = 0.0
+                horizontal_scroll_fraction = 0.0
 
-        self.wheel_keys.scroll(dy_frac, dx_frac)
+        self.wheel_keys.scroll(vertical_scroll_fraction, horizontal_scroll_fraction)
 
     # ── internals ─────────────────────────────────────────────────────────────
 
     def _reset_state(self):
-        self._prev_cx = self._prev_cy = None
+        self._previous_centroid_x = self._previous_centroid_y = None
         self._stroke_start = 0.0
-        self._accum_dx = self._accum_dy = 0.0
+        self._accumulated_horizontal_movement = self._accumulated_vertical_movement = 0.0
         self._axis_lock = None
         self._mode = None
-        self._pinch_accum = 0.0
-        self._spread_win = self._move_win = 0.0
-        self._prev_t = 0.0
+        self._accumulated_pinch = 0.0
+        self._spread_window = self._movement_window = 0.0
+        self._previous_frame_time = 0.0
 
     @staticmethod
-    def _accel(v):
-        if v <= ACCEL_START:
+    def _accel(speed):
+        if speed <= ACCEL_START:
             return 1.0
-        t = min(1.0, (v - ACCEL_START) / max(ACCEL_SPEED - ACCEL_START, 1e-6))
-        return 1.0 + t * (ACCEL_MAX - 1.0)
+        acceleration_fraction = min(
+            1.0,
+            (speed - ACCEL_START) / max(ACCEL_SPEED - ACCEL_START, 1e-6),
+        )
+        return 1.0 + acceleration_fraction * (ACCEL_MAX - 1.0)

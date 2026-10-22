@@ -1,2 +1,27 @@
+# Python cache
 __pycache__/
 *.pyc
+
+# Virtual environments
+.venv/
+venv/
+
+# Build and package output
+build/
+dist/
+*.egg-info/
+
+# Test and tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+htmlcov/
+
+# Local editor settings
+.qoder/
+
+# Personal reading guide kept out of commits
+docs/LEITURA-DO-CODIGO.md

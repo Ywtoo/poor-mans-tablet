@@ -9,6 +9,12 @@ module is covered by decisions, not by screenshots. (The current count is in
 [CHANGELOG.md](../CHANGELOG.md), because a number like that ages with every
 commit.)
 
+- `tests/test_keyboard_monitor.py` — physical keyboard filtering, per-event modifier state,
+  multiple keyboards, unplug/reconnect and cleanup.
+- `tests/test_gesture_router.py` — eraser vs scroll, undo/power vs area adjustment,
+  forwarding Shift and emergency exit.
+- `tests/test_tablet_session.py` — click press/release through the real session
+  loop, four-finger exit, unplugged pad and cleanup after preparation fails.
 - `tests/test_gestures_scroll.py` — pinch vs scroll classification across
   realistic stroke shapes, the wheel event signs (including `REL_HWHEEL`, which
   counts the opposite way in the kernel ABI), the Ctrl latch order, touchpad
@@ -32,8 +38,20 @@ commit.)
 Known limits are written as tests (`test_documented_limitation_*`), so a
 documented weakness is also an executed one.
 
-What no test can assert: what KWin, GTK or an application does with the events.
-That part is manual, on a real compositor, with the fake pads — they create their
+The click-through behavior also has an opt-in integration test on a real X11
+or XWayland session:
+
+```
+python3 tests/test_overlay_input.py --x11
+```
+
+It briefly opens the real guide without grabbing the pad and queries its X11
+input region after GTK maps it. The region must remain empty; a full-screen
+region would block clicks to the applications underneath. Regular test discovery
+skips this check, since it requires a graphical session.
+
+Drawing and scrolling inside actual applications still need manual checks on a
+real compositor, with the fake pads — they create their
 own uinput device (so they need the same `/dev/uinput` access as the app) and
 leave the physical touchpad alone:
 

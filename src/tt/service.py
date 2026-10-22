@@ -1,15 +1,18 @@
 """The resident service systemd runs: the D-Bus entry point and the two
 watchers that keep working while the tablet is OFF."""
 import select
-import subprocess
 import threading
 import time
 
 from .cli import reselect, toggle
+from .desktop import import_display_env, notify
 from .devices import detect
+from .devices.events import drain
 from .devices.fingers import FingerTracker
+from .devices.keyboard import ALT_KEYS, CTRL_KEYS, SHIFT_KEYS, KeyboardMonitor
 from .gestures.power_toggle import power_toggle_fires
-from .settings import APP_ID, drain, load_cfg, notify, running_pid
+from .runtime import running_pid
+from .settings import APP_ID, load_cfg
 
 
 DBUS_SERVICE = APP_ID
@@ -30,136 +33,91 @@ KEYBOARD_STOP = threading.Event()
 
 def keyboard_watch_loop():
     """Passively watch real keyboards for Ctrl+Alt+Shift+T / +R (no grab)."""
-    from evdev import InputDevice, ecodes, list_devices
+    from evdev import ecodes
 
-    MOD_KEYS = {
-        ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL,
-        ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT,
-        ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT,
-    }
-    CTRL = {ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL}
-    ALT = {ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT}
-    SHIFT = {ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT}
-    TRIGGER = ecodes.KEY_T
-    TRIGGER_R = ecodes.KEY_R
-    held = set()
-    keyboards = {}
+    keyboards = KeyboardMonitor((CTRL_KEYS, ALT_KEYS, SHIFT_KEYS),
+                                required_keys=(ecodes.KEY_T,))
     armed = True
-    last_fire = [0.0]
-    stop = KEYBOARD_STOP
-
-    while not stop.is_set():
-        for path in list_devices():
-            if path in keyboards:
+    last_fire = 0.0
+    try:
+        while not KEYBOARD_STOP.is_set():
+            keyboards.scan()
+            if not keyboards.file_descriptors:
+                KEYBOARD_STOP.wait(5)
                 continue
-            try:
-                keyboard = InputDevice(path)
-            except OSError:
-                keyboards[path] = None
-                continue
-            keys = set(keyboard.capabilities().get(ecodes.EV_KEY, []))
-            if (TRIGGER in keys and keys & CTRL and keys & ALT and keys & SHIFT
-                    and "virtual" not in keyboard.name.lower()):
-                keyboards[path] = keyboard
-                print(f"keyboard-watch: {path} ({keyboard.name})", flush=True)
-            else:
-                keyboard.close()
-                keyboards[path] = None
-        fds = [k.fd for k in keyboards.values() if k is not None]
-        if not fds:
-            stop.wait(5)
-            continue
-        ready, _, _ = select.select(fds, [], [], 5)
-        for path, keyboard in list(keyboards.items()):
-            if keyboard is None or keyboard.fd not in ready:
-                continue
-            try:
-                events = list(drain(keyboard))
-            except OSError:
-                print(f"keyboard-watch: {path} disconnected", flush=True)
-                keyboards.pop(path, None)
-                continue
-            for ev in events:
-                if ev.type != ecodes.EV_KEY:
+            ready_descriptors, _, _ = select.select(keyboards.file_descriptors, [], [], 5)
+            for event in keyboards.events(ready_descriptors):
+                if (event.type != ecodes.EV_KEY
+                        or event.code not in (ecodes.KEY_T, ecodes.KEY_R)):
                     continue
-                if ev.code in MOD_KEYS:
-                    if ev.value == 1:
-                        held.add(ev.code)
-                    elif ev.value == 0:
-                        held.discard(ev.code)
-                if ev.code in (TRIGGER, TRIGGER_R):
-                    if (ev.value == 1 and (held & CTRL) and (held & ALT)
-                            and (held & SHIFT) and armed):
-                        now = time.monotonic()
-                        if now - last_fire[0] > 0.5:
-                            armed = False
-                            last_fire[0] = now
-                            reselect() if ev.code == TRIGGER_R else toggle()
-                    elif ev.value == 0:
-                        armed = True
+                held_keys = keyboards.held_keys
+                modifiers_held = (held_keys & CTRL_KEYS
+                                  and held_keys & ALT_KEYS
+                                  and held_keys & SHIFT_KEYS)
+                if event.value == 1 and modifiers_held and armed:
+                    current_time = time.monotonic()
+                    if current_time - last_fire > 0.5:
+                        armed = False
+                        last_fire = current_time
+                        if event.code == ecodes.KEY_R:
+                            reselect()
+                        else:
+                            toggle()
+                elif event.value == 0:
+                    armed = True
+    finally:
+        keyboards.close()
 
 
 def pad_gesture_watch_loop():
     """Tablet OFF: 2 fingers anchored on one side + 3rd sweeping vertically
     turns it on. Does not grab; when the tablet is ON the serve loop grabs and
     this thread just sees silence (running_pid is checked too)."""
-    cfg = load_cfg()
-    pad = None
-    tracker = None
+    config = load_cfg()
+    touchpad = None
+    finger_tracker = None
     x_axis = y_axis = None
     last_fire = 0.0
     while not KEYBOARD_STOP.is_set():
-        if pad is None:
-            pad = detect.find_pad(cfg["deviceName"])
-            if pad is None:
+        if touchpad is None:
+            touchpad = detect.find_pad(config["deviceName"])
+            if touchpad is None:
                 KEYBOARD_STOP.wait(3)
                 continue
-            x_axis, y_axis = detect.pad_ranges(pad)
-            tracker = FingerTracker(x_axis, y_axis)
-            print(f"pad-gesture-watch: {pad.path} ({pad.name})", flush=True)
-        ready, _, _ = select.select([pad.fd], [], [], 2.0)
-        if not ready:
+            x_axis, y_axis = detect.pad_ranges(touchpad)
+            finger_tracker = FingerTracker(x_axis, y_axis)
+            print(f"pad-gesture-watch: {touchpad.path} ({touchpad.name})", flush=True)
+        ready_descriptors, _, _ = select.select([touchpad.fd], [], [], 2.0)
+        if not ready_descriptors:
             continue
         try:
-            events = list(drain(pad))
+            events = list(drain(touchpad))
         except OSError:
             print("pad-gesture-watch: pad disconnected", flush=True)
             try:
-                pad.close()
+                touchpad.close()
             except Exception:
                 pass
-            pad = None
+            touchpad = None
             continue
         if running_pid() is not None:
-            tracker.reset()
+            finger_tracker.reset()
             continue
-        for ev in events:
-            if tracker.handle(ev):
-                now = time.monotonic()
-                _ids, pts = tracker.snapshot()
-                if power_toggle_fires(pts, x_axis, y_axis, now):
-                    if running_pid() is None and now - last_fire > 1.5:
-                        last_fire = now
+        for event in events:
+            if finger_tracker.handle(event):
+                current_time = time.monotonic()
+                _finger_ids, finger_points = finger_tracker.snapshot()
+                if power_toggle_fires(finger_points, x_axis, y_axis, current_time):
+                    if running_pid() is None and current_time - last_fire > 1.5:
+                        last_fire = current_time
                         print("pad-gesture-watch: 3-finger gesture fired",
                               flush=True)
                         toggle()
-    if pad is not None:
+    if touchpad is not None:
         try:
-            pad.close()
+            touchpad.close()
         except Exception:
             pass
-
-
-def import_display_env():
-    try:
-        subprocess.run(
-            ["systemctl", "--user", "import-environment",
-             "WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE",
-             "XDG_CURRENT_DESKTOP"],
-            check=False, capture_output=True, timeout=5,
-        )
-    except Exception:
-        pass
 
 
 def run_service():
@@ -171,23 +129,24 @@ def run_service():
         gi.require_version("GLib", "2.0")
         gi.require_version("Gio", "2.0")
         from gi.repository import GLib, Gio
-    except Exception as e:
-        notify(f"gi/GLib unavailable: {e}", timeout=5000)
+    except Exception as error:
+        notify(f"gi/GLib unavailable: {error}", timeout=5000)
         return
 
-    app = Gio.Application(application_id=DBUS_SERVICE)
+    application = Gio.Application(application_id=DBUS_SERVICE)
 
     def on_startup(application):
         conn = application.get_dbus_connection()
         node = Gio.DBusNodeInfo.new_for_xml(NODE_XML)
 
-        def handle(_c, _s, _p, _i, method, _params, invocation):
+        def handle(_connection, _sender, _object_path, _interface, method, _parameters, invocation):
             if method == "Toggle":
                 toggle()
                 invocation.return_value(GLib.Variant("()", ()))
             elif method == "Status":
-                pid = running_pid()
-                invocation.return_value(GLib.Variant("(s)", (str(pid) if pid else "",)))
+                tablet_pid = running_pid()
+                invocation.return_value(
+                    GLib.Variant("(s)", (str(tablet_pid) if tablet_pid else "",)))
             else:
                 invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
 
@@ -196,6 +155,6 @@ def run_service():
         print("dbus Toggle ready; hotkey Ctrl+Alt+Shift+T via keyboard-watch",
               flush=True)
 
-    app.connect("startup", on_startup)
-    app.connect("activate", lambda a: None)
-    app.run([])
+    application.connect("startup", on_startup)
+    application.connect("activate", lambda _application: None)
+    application.run([])

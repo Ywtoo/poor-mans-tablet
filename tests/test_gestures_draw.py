@@ -67,10 +67,10 @@ class TouchMachine(unittest.TestCase):
 
     def replay(self, timeline, buttons=None, shift=False):
         buttons = buttons or {}
-        for index, (now, pts) in enumerate(timeline):
+        for index, (now, finger_points) in enumerate(timeline):
             for code, value in buttons.get(index, ()):
                 self.drawing.handle_button(code, value, ecodes)
-            self.drawing.frame(list(range(len(pts))), pts, now, PAD_X, shift)
+            self.drawing.frame(list(range(len(finger_points))), finger_points, now, PAD_X, shift)
         return self.tablet
 
 
@@ -227,7 +227,7 @@ class EpisodesAreClosed(TouchMachine):
         self.replay([(0.0, [(1200, 900)])])
         self.drawing.on_three_fingers()
         self.assertEqual(self.tablet.calls[-1], ("hide",))
-        self.assertFalse(self.drawing.stroke["active"])
+        self.assertFalse(self.drawing.stroke.active)
         self.tablet.calls.clear()
         # A finger landing afterwards is a fresh touch, not a held stroke.
         self.replay([(1.0, [(1200, 900)])])

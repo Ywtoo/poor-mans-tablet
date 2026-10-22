@@ -12,11 +12,10 @@ class Pointer:
     across the configured screen area, but presents purely as a pointer/mouse
     so Wayland/KWin never hides the system cursor."""
 
-    def __init__(self, x_axis, y_axis, cfg, screen_area, screen_size=(1366, 768)):
+    def __init__(self, x_axis, y_axis, config, screen_area):
         self.x_axis, self.y_axis = x_axis, y_axis
-        self.cfg, self.screen_area = cfg, screen_area
-        self.screen_w, self.screen_h = screen_size
-        caps = {
+        self.config, self.screen_area = config, screen_area
+        capabilities = {
             ecodes.EV_KEY: [
                 ecodes.BTN_LEFT,
                 ecodes.BTN_RIGHT,
@@ -31,27 +30,32 @@ class Pointer:
         }
         # INPUT_PROP_DIRECT (0x01) or INPUT_PROP_POINTER (0x00)
         # By providing BTN_LEFT + ABS_X + ABS_Y, libinput classifies this as absolute pointer.
-        self.uinput = UInput(caps, name="PoorMans-Tablet-Virtual")
+        self.uinput = UInput(capabilities, name="PoorMans-Tablet-Virtual")
         self.key_events = {ecodes.BTN_LEFT, ecodes.BTN_RIGHT, ecodes.BTN_MIDDLE}
-        self.last_px = 0
-        self.last_py = 0
         self._left_down = False
         self._right_down = False
 
-    def map_pos(self, x, y):
+    def map_pos(self, pad_x, pad_y):
         """Pad coordinates -> (uinput X, uinput Y, screen fractions)."""
-        fx = max(0.0, min(1.0, (x - self.x_axis.min)
+        pad_fraction_x = max(0.0, min(1.0, (pad_x - self.x_axis.min)
                           / max(1, self.x_axis.max - self.x_axis.min)))
-        fy = max(0.0, min(1.0, (y - self.y_axis.min)
+        pad_fraction_y = max(0.0, min(1.0, (pad_y - self.y_axis.min)
                           / max(1, self.y_axis.max - self.y_axis.min)))
-        if self.cfg["invertX"]:
-            fx = 1.0 - fx
-        if self.cfg["invertY"]:
-            fy = 1.0 - fy
+        if self.config["invertX"]:
+            pad_fraction_x = 1.0 - pad_fraction_x
+        if self.config["invertY"]:
+            pad_fraction_y = 1.0 - pad_fraction_y
         area = self.screen_area
-        sx = max(0.0, min(1.0, area["x0"] + fx * (area["x1"] - area["x0"])))
-        sy = max(0.0, min(1.0, area["y0"] + fy * (area["y1"] - area["y0"])))
-        return int(sx * 32767), int(sy * 32767), (sx, sy)
+        screen_fraction_x = max(
+            0.0,
+            min(1.0, area["x0"] + pad_fraction_x * (area["x1"] - area["x0"])),
+        )
+        screen_fraction_y = max(
+            0.0,
+            min(1.0, area["y0"] + pad_fraction_y * (area["y1"] - area["y0"])),
+        )
+        return (int(screen_fraction_x * 32767), int(screen_fraction_y * 32767),
+                (screen_fraction_x, screen_fraction_y))
 
     def _emit(self, code, value):
         if DEBUG:
@@ -75,10 +79,9 @@ class Pointer:
             changed = True
         return changed
 
-    def cursor_frame(self, x, y, left=False, right=False):
+    def cursor_frame(self, pad_x, pad_y, left=False, right=False):
         """Move the pointer to absolute (x, y) and update button states."""
-        px, py, _ = self.map_pos(x, y)
-        self.last_px, self.last_py = px, py
+        pointer_x, pointer_y, _ = self.map_pos(pad_x, pad_y)
 
         # Update button states on edges
         if left != self._left_down:
@@ -88,16 +91,16 @@ class Pointer:
             self._emit(ecodes.BTN_RIGHT, 1 if right else 0)
             self._right_down = right
 
-        self._emit(ecodes.ABS_X, px)
-        self._emit(ecodes.ABS_Y, py)
+        self._emit(ecodes.ABS_X, pointer_x)
+        self._emit(ecodes.ABS_Y, pointer_y)
         self._syn()
 
-    def draw_frame(self, x, y, touch, eraser=False):
+    def draw_frame(self, pad_x, pad_y, touch, eraser=False):
         """Drawing is simply moving with left button held (or right button if eraser)."""
         if eraser:
-            self.cursor_frame(x, y, left=False, right=touch)
+            self.cursor_frame(pad_x, pad_y, left=False, right=touch)
         else:
-            self.cursor_frame(x, y, left=touch, right=False)
+            self.cursor_frame(pad_x, pad_y, left=touch, right=False)
 
     def hide(self):
         """When fingers lift, release any pressed buttons. Pointer position remains."""
