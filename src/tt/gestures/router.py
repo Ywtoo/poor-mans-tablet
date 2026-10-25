@@ -1,13 +1,15 @@
 """Coordinate competing gestures for each completed touchpad frame."""
 from ..desktop import notify
+from ..devices.fingers import TouchFrame
 from .power_toggle import power_toggle_fires, power_toggle_pending
 
 
-class GestureRouter:
-    """Keep gesture priority in one place, independent of the device loop.
+class GestureCoordinator:
+    """Coordinate gesture ownership and conflicts for each touch frame.
 
-    Three fingers first try power toggle or undo, then area adjustment.
-    With two fingers, an eraser episode takes priority over scroll/zoom.
+    Recognizers keep their own movement rules. This class decides which ones
+    may act on a frame: power/undo before area adjustment with three contacts,
+    and the two-finger drawing episode before scroll/zoom.
     """
 
     def __init__(self, drawing, scroll, resize_move, undo, x_axis, y_axis):
@@ -18,6 +20,14 @@ class GestureRouter:
         self.x_axis = x_axis
         self.y_axis = y_axis
         self.pad_x_range = max(1, x_axis.max - x_axis.min)
+
+    def process(self, touch_frame, current_time, shift_held=False):
+        """Consume the one shared contact snapshot produced by FingerTracker."""
+        if not isinstance(touch_frame, TouchFrame):
+            raise TypeError("process() expects a TouchFrame")
+        return self.frame(touch_frame.contact_ids, touch_frame.points,
+                          current_time, shift_held,
+                          touch_frame.movement_by_id)
 
     def frame(self, finger_ids, finger_points, current_time, shift_held=False,
               movement_by_id=None):
@@ -58,3 +68,8 @@ class GestureRouter:
             self.resize_move.frame(finger_ids, finger_points, current_time,
                                    movement_by_id)
         return False
+
+
+# Keep the former name available for existing imports while new code uses the
+# role-oriented GestureCoordinator name.
+GestureRouter = GestureCoordinator

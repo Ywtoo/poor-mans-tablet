@@ -14,11 +14,11 @@ after the one thing it is:
     detect       which touchpad this is, screen size, session type
     keyboard     shared keyboard discovery, held keys and CapsLock
     events       nonblocking event reader
-    fingers      Protocol B events -> live finger frames
+    fingers      Protocol B events -> stable contacts and TouchFrame snapshots
     pointer      the uinput absolute pointer (move / click-drag)
     wheel_keys   the uinput wheel (scroll + pinch zoom) + keyboard (Ctrl+Z)
   gestures/    one module per decision
-    router       priority between competing gestures
+    router       GestureCoordinator: priority between competing gestures
     draw scroll resize_area undo power_toggle
   ui/          area-guide process supervision and drawing functions
 

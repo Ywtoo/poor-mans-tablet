@@ -16,7 +16,7 @@ from .devices.wheel_keys import WheelKeys
 from .geometry import fit_to_pad_aspect
 from .gestures.draw import Drawing
 from .gestures.resize_area import ResizeMoveArea
-from .gestures.router import GestureRouter
+from .gestures.router import GestureCoordinator
 from .gestures.scroll import Scroll
 from .gestures.undo import Undo
 from .runtime import write_calib
@@ -74,7 +74,7 @@ class TabletSession:
             self.screen_area, fit_to_pad_aspect, pad_aspect,
             screen_width, screen_height, self.commit_area, x_axis, y_axis)
         undo = Undo(self.wheel_keys.undo, pad_x_range)
-        self.gestures = GestureRouter(
+        self.gestures = GestureCoordinator(
             self.drawing, scroll, self.resize_move, undo, x_axis, y_axis)
 
         self.touchpad.grab()
@@ -142,12 +142,9 @@ class TabletSession:
                 if len(self.finger_tracker.live_slots) >= 4:
                     self.stopped = True
                     continue
-                finger_ids, finger_points = self.finger_tracker.snapshot()
-                movement_by_id = self.finger_tracker.movement_by_id
                 shift_held = bool(self.keyboards.held_keys & SHIFT_KEYS)
-                if self.gestures.frame(
-                        finger_ids, finger_points, time.monotonic(), shift_held,
-                        movement_by_id):
+                if self.gestures.process(self.finger_tracker.touch_frame,
+                                         time.monotonic(), shift_held):
                     self.stopped = True
         return bool(pad_events)
 

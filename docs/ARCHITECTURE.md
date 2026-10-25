@@ -14,7 +14,7 @@ user (systemd --user)
 │   ├─ finds the pad by capability (MT on X+Y + finger tools; skips touchscreens,
 │   │     keyboards and its own virtual nodes); config deviceName is an override only
 │   ├─ EVIOCGRAB on /dev/input/eventN of the pad (the physical touchpad freezes)
-│   ├─ loop select([pad, keyboards...], 1 s) → GestureRouter on every SYN_REPORT
+│   ├─ loop select([pad, keyboards...], 1 s) → TouchFrame → GestureCoordinator
 │   │    0-2 fingers → Drawing.frame (+ Scroll.frame when exactly 2 and not inside an
 │   │                 eraser episode) · ResizeMoveArea.frame · Undo.on_finger_count
 │   │    3 fingers   → Drawing.on_three_fingers, Scroll.reset, Undo, PowerToggle
@@ -75,14 +75,14 @@ contains process entry points, configuration and desktop integration.
   an override), its axis ranges, screen size, session type
 - `tt/devices/keyboard.py` — shared keyboard discovery, per-device held keys and CapsLock LED
 - `tt/devices/events.py` — drain pending evdev events
-- `tt/devices/fingers.py` — protocol B parser (slot/tracking id/position) producing live
-  finger frames (used by the serve loop and by the watcher)
+- `tt/devices/fingers.py` — protocol B parser producing stable contact IDs and immutable
+  `TouchFrame`s with positions, per-frame movement and contact begin/end state
 - `tt/devices/pointer.py` — what moves on screen: the absolute-pointer uinput device;
   `draw_frame()` = move with the left button down, `cursor_frame()` = move alone or drag
   like a click
 - `tt/devices/wheel_keys.py` — the wheel uinput (scroll + pinch zoom) and the keyboard
   uinput (Ctrl+Z), plus reading the system scroll direction
-- `tt/gestures/router.py` — priority between drawing, eraser, scroll, undo, power and area gestures
+- `tt/gestures/router.py` — `GestureCoordinator`: priority between drawing, eraser, scroll, undo, power and area gestures
 - `tt/gestures/draw.py` — tap/stroke/buttons/eraser mode (1–2 fingers)
 - `tt/gestures/scroll.py` — 2-finger scroll **and** pinch zoom
 - `tt/gestures/resize_area.py` — resize/move the area: corner anchor + 2 movers

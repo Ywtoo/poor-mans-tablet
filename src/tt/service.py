@@ -106,8 +106,8 @@ def pad_gesture_watch_loop():
         for event in events:
             if finger_tracker.handle(event):
                 current_time = time.monotonic()
-                _finger_ids, finger_points = finger_tracker.snapshot()
-                if power_toggle_fires(finger_points, x_axis, y_axis, current_time):
+                touch_frame = finger_tracker.touch_frame
+                if power_toggle_fires(touch_frame.points, x_axis, y_axis, current_time):
                     if running_pid() is None and current_time - last_fire > 1.5:
                         last_fire = current_time
                         print("pad-gesture-watch: 3-finger gesture fired",
