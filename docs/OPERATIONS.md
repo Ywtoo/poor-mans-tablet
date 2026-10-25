@@ -20,8 +20,6 @@ Two systemd-visible things run, and only one of them is permanent:
 
 ```
 poor-mans-tablet toggle       # on/off (or the shortcut)
-poor-mans-tablet status       # exits 1 when off, the way systemctl is-active does
-poor-mans-tablet calibrate    # turns off and restores the area to full size
 poor-mans-tablet reselect     # same, but turns the tablet back on
 poor-mans-tablet run          # the resident service (systemd starts this)
 poor-mans-tablet serve        # the tablet loop itself (started by toggle)

@@ -388,35 +388,31 @@ class PermissionBridge(unittest.TestCase):
 
 
 class AreaResetCommands(unittest.TestCase):
-    def test_reset_preserves_preferences_and_only_reselect_restarts(self):
-        for command in (cli.recalibrate, cli.reselect):
-            for pid in (None, 1234):
-                with self.subTest(command=command.__name__, pid=pid):
-                    config = {"screen": {"x0": 0.2, "y0": 0.2,
-                                      "x1": 0.8, "y1": 0.8},
-                           "calibrated": True, "invertX": True,
-                           "deviceName": "My Touchpad"}
-                    with (patch.object(cli, "load_cfg", return_value=config),
-                          patch.object(cli, "save_cfg") as save,
-                          patch.object(cli, "running_pid", return_value=pid),
-                          patch.object(cli.os, "kill") as kill,
-                          patch.object(cli.time, "sleep") as sleep,
-                          patch.object(cli, "notify"),
-                          patch.object(cli, "spawn_serve", return_value=True) as spawn):
-                        command()
-                        save.assert_called_once_with({
-                            "screen": FULL, "calibrated": False,
-                            "invertX": True, "deviceName": "My Touchpad"})
-                        if pid:
-                            kill.assert_called_once_with(pid, cli.signal.SIGTERM)
-                            sleep.assert_called_once_with(0.5)
-                        else:
-                            kill.assert_not_called()
-                            sleep.assert_not_called()
-                        if command is cli.reselect:
-                            spawn.assert_called_once_with()
-                        else:
-                            spawn.assert_not_called()
+    def test_reselect_resets_area_and_starts_tablet(self):
+        for pid in (None, 1234):
+            with self.subTest(pid=pid):
+                config = {"screen": {"x0": 0.2, "y0": 0.2,
+                                  "x1": 0.8, "y1": 0.8},
+                       "calibrated": True, "invertX": True,
+                       "deviceName": "My Touchpad"}
+                with (patch.object(cli, "load_cfg", return_value=config),
+                      patch.object(cli, "save_cfg") as save,
+                      patch.object(cli, "running_pid", return_value=pid),
+                      patch.object(cli.os, "kill") as kill,
+                      patch.object(cli.time, "sleep") as sleep,
+                      patch.object(cli, "notify"),
+                      patch.object(cli, "spawn_serve", return_value=True) as spawn):
+                    cli.reselect()
+                    save.assert_called_once_with({
+                        "screen": FULL, "calibrated": False,
+                        "invertX": True, "deviceName": "My Touchpad"})
+                    if pid:
+                        kill.assert_called_once_with(pid, cli.signal.SIGTERM)
+                        sleep.assert_called_once_with(0.5)
+                    else:
+                        kill.assert_not_called()
+                        sleep.assert_not_called()
+                    spawn.assert_called_once_with()
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

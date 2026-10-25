@@ -26,7 +26,7 @@ class GesturePriority(unittest.TestCase):
     def test_two_fingers_scroll_when_the_eraser_is_not_pending(self):
         finger_points = [(400, 500, 500, 1), (600, 500, 500, 1)]
         self.assertFalse(self.router.frame([0, 1], finger_points, 1.1))
-        self.scroll.frame.assert_called_once_with(finger_points, 1.1)
+        self.scroll.frame.assert_called_once_with(finger_points, 1.1, None, [0, 1])
 
     def test_eraser_episode_suppresses_scroll(self):
         self.drawing.frame.return_value = True
@@ -37,7 +37,8 @@ class GesturePriority(unittest.TestCase):
     def test_shift_is_forwarded_to_drawing(self):
         finger_points = [(500, 500)]
         self.router.frame([0], finger_points, 1.1, shift_held=True)
-        self.drawing.frame.assert_called_once_with([0], finger_points, 1.1, 1000, True)
+        self.drawing.frame.assert_called_once_with(
+            [0], finger_points, 1.1, 1000, True, None)
 
     def test_a_possible_undo_blocks_area_adjustment(self):
         self.undo.is_pending.return_value = True
@@ -63,7 +64,7 @@ class GesturePriority(unittest.TestCase):
     def test_area_adjustment_runs_after_other_three_finger_gestures_are_rejected(self):
         finger_points = [(100, 100, 100, 1), (400, 500, 500, 1), (600, 500, 500, 1)]
         self.assertFalse(self.router.frame([0, 1, 2], finger_points, 1.1))
-        self.resize.frame.assert_called_once_with([0, 1, 2], finger_points, 1.1)
+        self.resize.frame.assert_called_once_with([0, 1, 2], finger_points, 1.1, None)
         self.resize.hold.assert_not_called()
 
     def test_four_fingers_stop_without_emitting_drawing_or_scroll(self):

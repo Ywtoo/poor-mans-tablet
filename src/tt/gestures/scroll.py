@@ -65,7 +65,7 @@ class Scroll:
         self._reset_state()
         self.wheel_keys.reset()
 
-    def frame(self, finger_points, current_time):
+    def frame(self, finger_points, current_time, movement_by_id=None, finger_ids=None):
         if len(finger_points) != 2:
             self.reset()
             return
@@ -97,8 +97,14 @@ class Scroll:
         self._previous_frame_time = current_time
 
         # Raw deltas drive the scroll output, untouched.
-        centroid_delta_x = centroid_x - self._previous_centroid_x
-        centroid_delta_y = centroid_y - self._previous_centroid_y
+        if movement_by_id is not None and finger_ids is not None:
+            per_finger_delta = [movement_by_id.get(contact_id, (0.0, 0.0))
+                                for contact_id in finger_ids]
+            centroid_delta_x = sum(delta[0] for delta in per_finger_delta) / 2.0
+            centroid_delta_y = sum(delta[1] for delta in per_finger_delta) / 2.0
+        else:
+            centroid_delta_x = centroid_x - self._previous_centroid_x
+            centroid_delta_y = centroid_y - self._previous_centroid_y
         self._previous_centroid_x, self._previous_centroid_y = centroid_x, centroid_y
 
         # Sanity: a raw jump larger than 20% of the pad is a finger lift/land

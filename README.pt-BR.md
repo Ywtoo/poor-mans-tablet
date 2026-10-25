@@ -97,9 +97,7 @@ rodando (`systemctl --user status poor-mans-tablet`).
 
 ```
 poor-mans-tablet toggle       # liga/desliga (ou o atalho)
-poor-mans-tablet status       # sai com 1 quando desligada, como systemctl is-active
-poor-mans-tablet calibrate    # desliga e volta a área ao tamanho máximo
-poor-mans-tablet reselect     # idem, mas já religa a mesa
+poor-mans-tablet reselect     # reseta a área e já religa a mesa
 poor-mans-tablet version      # a versão do código instalado
 ```
 

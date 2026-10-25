@@ -65,12 +65,6 @@ def _reset_area():
     save_cfg(config)
 
 
-def recalibrate():
-    _reset_area()
-    notify("Area restarts at max size; adjust with the 3-finger "
-           "corner-anchor gesture.")
-
-
 def reselect():
     """Ctrl+Alt+Shift+R: stop (if running) and restart with a reset area."""
     _reset_area()
@@ -90,16 +84,10 @@ def main(arguments=None):
         serve()
     elif action == "toggle":
         toggle()
-    elif action == "calibrate":
-        recalibrate()
     elif action == "reselect":
         reselect()
     elif action == "version":
         print(installed_version())
-    elif action == "status":
-        tablet_pid = running_pid()
-        print(f"tablet running pid={tablet_pid}" if tablet_pid else "tablet stopped")
-        sys.exit(0 if tablet_pid else 1)
     else:
         print(f"unknown action: {action}", file=sys.stderr)
         sys.exit(2)

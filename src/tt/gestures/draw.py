@@ -28,6 +28,7 @@ class StrokeState:
     start_time: float = 0.0
     distance: float = 0.0
     position: Optional[tuple] = None
+    contact_id: Optional[int] = None
     hold_locked: bool = False
 
 
@@ -69,7 +70,8 @@ class Drawing:
         self.episode.tap_count = 0
 
     # -- episode tracker (runs on every frame, n<=2) -----------------------
-    def _track(self, finger_ids, finger_points, current_time, pad_x_range):
+    def _track(self, finger_ids, finger_points, current_time, pad_x_range,
+               movement_by_id=None):
         """Update the eraser-toggle episode; return whether it owns this frame."""
         still_epsilon = 0.05 * pad_x_range
         episode = self.episode
@@ -81,8 +83,12 @@ class Drawing:
                 episode.movement[slot] = 0.0
                 episode.still_anchor[slot] = (pad_x, pad_y, current_time)
             else:
-                old_x, old_y = episode.position.get(slot, (pad_x, pad_y))
-                episode.movement[slot] += math.hypot(pad_x - old_x, pad_y - old_y)
+                if movement_by_id is not None and slot in movement_by_id:
+                    delta_x, delta_y = movement_by_id[slot]
+                else:
+                    old_x, old_y = episode.position.get(slot, (pad_x, pad_y))
+                    delta_x, delta_y = pad_x - old_x, pad_y - old_y
+                episode.movement[slot] += math.hypot(delta_x, delta_y)
                 still_x, still_y, still_time = episode.still_anchor[slot]
                 if math.hypot(pad_x - still_x, pad_y - still_y) > still_epsilon:
                     episode.still_anchor[slot] = (pad_x, pad_y, current_time)
@@ -138,11 +144,13 @@ class Drawing:
         return episode_active
 
     # -- frame dispatch -----------------------------------------------------
-    def frame(self, finger_ids, finger_points, current_time, pad_x_range, shift_held):
+    def frame(self, finger_ids, finger_points, current_time, pad_x_range,
+              shift_held, movement_by_id=None):
         """Call for frames with 0, 1 or 2 fingers. Returns True if this frame
         belongs to the eraser-toggle episode (2-finger gestures like scroll
         should be suppressed)."""
-        episode_active = self._track(finger_ids, finger_points, current_time, pad_x_range)
+        episode_active = self._track(finger_ids, finger_points, current_time,
+                                     pad_x_range, movement_by_id)
         finger_count = len(finger_points)
         if finger_count == 2:
             self.pointer.hide()
@@ -152,6 +160,14 @@ class Drawing:
             return episode_active
         if finger_count == 1:
             finger_point = finger_points[0]
+            contact_id = finger_ids[0]
+            if (self.stroke.active and self.stroke.contact_id is not None
+                    and self.stroke.contact_id != contact_id):
+                # A new contact replaced the old one between published frames.
+                # Release the old stroke instead of joining the two trajectories.
+                self.pointer.hide()
+                self.stroke.active = False
+                self.stroke.hold_locked = False
             if episode_active:
                 self.pointer.cursor_frame(finger_point[0], finger_point[1])
                 return True
@@ -160,6 +176,7 @@ class Drawing:
                 self.stroke.start_time = current_time
                 self.stroke.distance = 0.0
                 self.stroke.position = finger_point
+                self.stroke.contact_id = contact_id
                 if (self.last_tap.time is not None
                         and current_time - self.last_tap.time < 0.35
                         and math.hypot(finger_point[0] - self.last_tap.position[0],
@@ -168,7 +185,9 @@ class Drawing:
                     self.stroke.hold_locked = True
                 self.last_tap.time = None
             else:
-                if self.stroke.position is not None:
+                if movement_by_id is not None and contact_id in movement_by_id:
+                    self.stroke.distance += math.hypot(*movement_by_id[contact_id])
+                elif self.stroke.position is not None:
                     self.stroke.distance += math.hypot(
                         finger_point[0] - self.stroke.position[0],
                         finger_point[1] - self.stroke.position[1])

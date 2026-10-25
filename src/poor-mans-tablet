@@ -22,7 +22,7 @@ after the one thing it is:
     draw scroll resize_area undo power_toggle
   ui/          area-guide process supervision and drawing functions
 
-Commands: run | serve | toggle | status | calibrate | reselect
+Commands: run | serve | toggle | reselect | version
 Config: ~/.config/poor-mans-tablet.json
 """
 import os

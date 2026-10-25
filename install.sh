@@ -66,11 +66,4 @@ if ! id -nG "$USER" | grep -qw input; then
   echo "WARNING: run 'pkexec ./root_setup.sh' once and log out/in (input group)."
 fi
 
-# The unit restart does not touch the detached `serve` child: a tablet session
-# that is ON keeps running the code it started with.
-if "$HOME/.local/bin/poor-mans-tablet" status >/dev/null 2>&1; then
-  echo "NOTE: the tablet is ON, and that session still runs the previous code."
-  echo "      Toggle it off/on (Ctrl+Alt+Shift+T) or run 'poor-mans-tablet reselect'."
-fi
-
-echo "Installed. Shortcut: Ctrl+Alt+Shift+T  |  reset area: poor-mans-tablet calibrate"
+echo "Installed. Shortcut: Ctrl+Alt+Shift+T  |  reset area and restart: poor-mans-tablet reselect"

@@ -68,7 +68,7 @@ class ResizeMoveArea:
         self.previous_baseline = None
 
     # -- frame ---------------------------------------------------------------
-    def frame(self, finger_ids, finger_points, current_time):
+    def frame(self, finger_ids, finger_points, current_time, movement_by_id=None):
         if len(finger_points) != 3:
             self.reset()
             return
@@ -78,11 +78,11 @@ class ResizeMoveArea:
         if anchor is None:
             self.previous_baseline = None
             return
-        movers = [positions[slot] for slot in finger_ids if slot != anchor]
+        movers = [(slot, positions[slot]) for slot in finger_ids if slot != anchor]
         if len(movers) != 2:
             self.previous_baseline = None
             return
-        (left_x, left_y), (right_x, right_y) = movers
+        (left_id, (left_x, left_y)), (right_id, (right_x, right_y)) = movers
         finger_distance = math.hypot(right_x - left_x, right_y - left_y)
         midpoint_x = (left_x + right_x) / 2.0
         midpoint_y = (left_y + right_y) / 2.0
@@ -90,8 +90,14 @@ class ResizeMoveArea:
             self.previous_baseline = (finger_distance, midpoint_x, midpoint_y)
             return
         baseline_distance, baseline_midpoint_x, baseline_midpoint_y = self.previous_baseline
-        delta_x = midpoint_x - baseline_midpoint_x
-        delta_y = midpoint_y - baseline_midpoint_y
+        if movement_by_id is not None:
+            left_delta = movement_by_id.get(left_id, (0.0, 0.0))
+            right_delta = movement_by_id.get(right_id, (0.0, 0.0))
+            delta_x = (left_delta[0] + right_delta[0]) / 2.0
+            delta_y = (left_delta[1] + right_delta[1]) / 2.0
+        else:
+            delta_x = midpoint_x - baseline_midpoint_x
+            delta_y = midpoint_y - baseline_midpoint_y
         if (abs(delta_x) > JUMP_GUARD * self.pad_x_range
                 or abs(delta_y) > JUMP_GUARD * self.pad_y_range):
             self.previous_baseline = (finger_distance, midpoint_x, midpoint_y)

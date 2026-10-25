@@ -17,14 +17,53 @@ class FingerTracker:
     def reset(self):
         self.slot_positions = {}   # slot -> [x, y]
         self.live_slots = set()
+        self.contact_ids = {}     # slot -> stable ID for this touch
+        self.previous_positions = {}  # contact ID -> last published position
         self.touch_times = {}      # slot -> monotonic time the finger landed
         self.touch_start_y = {}    # slot -> first reported Y (None until seen)
         self.current_slot = 0
+        self.pending_began = set()
+        self.pending_ended = set()
+        self._next_contact_id = getattr(self, "_next_contact_id", -1)
+        self._frame_ids = []
+        self._frame_points = []
+        self._movement_by_id = {}
+        self._began_contacts = set()
+        self._ended_contacts = set()
 
     def _drop_slot(self, slot):
         self.slot_positions.pop(slot, None)
         self.touch_times.pop(slot, None)
         self.touch_start_y.pop(slot, None)
+        contact_id = self.contact_ids.pop(slot, None)
+        if contact_id is not None:
+            self.pending_ended.add(contact_id)
+            self.previous_positions.pop(contact_id, None)
+
+    def _publish_frame(self):
+        active_slots = [slot for slot in sorted(self.live_slots)
+                        if slot in self.slot_positions and slot in self.contact_ids]
+        self._frame_ids = [self.contact_ids[slot] for slot in active_slots]
+        self._frame_points = []
+        self._movement_by_id = {}
+        for slot, contact_id in zip(active_slots, self._frame_ids):
+            pad_x, pad_y = self.slot_positions[slot]
+            previous = self.previous_positions.get(contact_id, (pad_x, pad_y))
+            self._movement_by_id[contact_id] = (pad_x - previous[0], pad_y - previous[1])
+            self.previous_positions[contact_id] = (pad_x, pad_y)
+            self._frame_points.append((pad_x, pad_y,
+                                       self.touch_start_y.get(slot),
+                                       self.touch_times.get(slot)))
+        self._began_contacts = self.pending_began
+        self._ended_contacts = self.pending_ended
+        self.pending_began = set()
+        self.pending_ended = set()
+        active_ids = set(self._frame_ids)
+        self.previous_positions = {
+            contact_id: position
+            for contact_id, position in self.previous_positions.items()
+            if contact_id in active_ids
+        }
 
     def _position(self, slot):
         return self.slot_positions.setdefault(
@@ -37,6 +76,12 @@ class FingerTracker:
                 self.current_slot = event.value
             elif event.code == ecodes.ABS_MT_TRACKING_ID:
                 if event.value >= 0:
+                    if self.current_slot in self.contact_ids:
+                        self._drop_slot(self.current_slot)
+                        self.live_slots.discard(self.current_slot)
+                    self._next_contact_id += 1
+                    self.contact_ids[self.current_slot] = self._next_contact_id
+                    self.pending_began.add(self._next_contact_id)
                     self.live_slots.add(self.current_slot)
                     self.touch_times[self.current_slot] = time.monotonic()
                     self.touch_start_y[self.current_slot] = None
@@ -51,19 +96,34 @@ class FingerTracker:
                 if self.current_slot in self.touch_start_y:
                     if self.touch_start_y[self.current_slot] is None:
                         self.touch_start_y[self.current_slot] = event.value
-        return (event.type == ecodes.EV_SYN
-                and event.code == ecodes.SYN_REPORT)
+        is_frame = (event.type == ecodes.EV_SYN
+                    and event.code == ecodes.SYN_REPORT)
+        if is_frame:
+            self._publish_frame()
+        return is_frame
 
     def snapshot(self):
-        """Return finger IDs and (pad_x, pad_y, start_y, start_time) points."""
-        finger_ids = [slot for slot in sorted(self.live_slots)
-                      if slot in self.slot_positions]
-        finger_points = [
-            (self.slot_positions[slot][0], self.slot_positions[slot][1],
-             self.touch_start_y.get(slot), self.touch_times.get(slot))
-            for slot in finger_ids
-        ]
-        return finger_ids, finger_points
+        """Return stable contact IDs and (x, y, start_y, start_time) points.
+
+        IDs identify a touch from touchdown through lift, even when the kernel
+        reuses its multitouch slot for a later contact.
+        """
+        return list(self._frame_ids), list(self._frame_points)
+
+    @property
+    def movement_by_id(self):
+        """Per-contact (dx, dy) since the previous completed input frame."""
+        return dict(self._movement_by_id)
+
+    @property
+    def began_contacts(self):
+        """Contact IDs that began in the most recently published frame."""
+        return set(self._began_contacts)
+
+    @property
+    def ended_contacts(self):
+        """Contact IDs that ended in the most recently published frame."""
+        return set(self._ended_contacts)
 
     def last_reported_point(self):
         """Position of the slot last touched (for the overlay live marker)."""

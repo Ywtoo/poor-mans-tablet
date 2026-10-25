@@ -143,9 +143,11 @@ class TabletSession:
                     self.stopped = True
                     continue
                 finger_ids, finger_points = self.finger_tracker.snapshot()
+                movement_by_id = self.finger_tracker.movement_by_id
                 shift_held = bool(self.keyboards.held_keys & SHIFT_KEYS)
                 if self.gestures.frame(
-                        finger_ids, finger_points, time.monotonic(), shift_held):
+                        finger_ids, finger_points, time.monotonic(), shift_held,
+                        movement_by_id):
                     self.stopped = True
         return bool(pad_events)
 

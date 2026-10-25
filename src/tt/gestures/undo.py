@@ -22,7 +22,8 @@ class Undo:
     def is_pending(self):
         return self.armed
 
-    def on_three_fingers(self, finger_ids, finger_points, current_time):
+    def on_three_fingers(self, finger_ids, finger_points, current_time,
+                         movement_by_id=None):
         if self.start_time is None:
             self.start_time = current_time
             self.armed = True
@@ -34,10 +35,15 @@ class Undo:
         if current_time - self.start_time > 0.5:
             self.armed = False
         for slot, finger_point in zip(finger_ids, finger_points):
-            previous_position = self.last_positions.get(slot)
-            if previous_position is not None:
-                self.total_movement += math.hypot(finger_point[0] - previous_position[0],
-                                                  finger_point[1] - previous_position[1])
+            if movement_by_id is not None and slot in movement_by_id:
+                delta_x, delta_y = movement_by_id[slot]
+                self.total_movement += math.hypot(delta_x, delta_y)
+            else:
+                previous_position = self.last_positions.get(slot)
+                if previous_position is not None:
+                    self.total_movement += math.hypot(
+                        finger_point[0] - previous_position[0],
+                        finger_point[1] - previous_position[1])
         self.last_positions = {slot: (finger_point[0], finger_point[1])
                                for slot, finger_point in zip(finger_ids, finger_points)}
         if self.total_movement > 0.15 * self.pad_x_range:

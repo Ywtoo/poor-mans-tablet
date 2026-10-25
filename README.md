@@ -98,9 +98,7 @@ up (`systemctl --user status poor-mans-tablet`).
 
 ```
 poor-mans-tablet toggle       # on/off (or the shortcut)
-poor-mans-tablet status       # exits 1 when off, like systemctl is-active
-poor-mans-tablet calibrate    # turns off and restores the area to full size
-poor-mans-tablet reselect     # same, but turns the tablet back on
+poor-mans-tablet reselect     # resets the area and turns the tablet back on
 poor-mans-tablet version      # the version of the installed code
 ```
 
