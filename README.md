@@ -67,9 +67,12 @@ default. Both shortcuts can be changed in settings. The area is sized and moved
 by the 3-finger gesture above, nothing else: there is no
 drag-a-rectangle picker. While the tablet is ON the physical pad stops
 responding, because the daemon holds it exclusively (`EVIOCGRAB`) so libinput
-cannot fight the gestures. The transparent overlay shows a subtle outline of
-the mapped area and every active contact in its minimap, with no text or tint
-over the app.
+cannot fight the gestures. While ON, GNOME/Plasma gestures, other gesture
+managers and apps expecting direct multitouch from the pad do not receive it.
+This app's own scroll and zoom still work through its simulated wheel and keys;
+native touchpad gestures return when the tablet is OFF. The transparent overlay
+shows a subtle outline of the mapped area and every active contact in its
+minimap, with no text or tint over the app.
 
 ## How it works
 

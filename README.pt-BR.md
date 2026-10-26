@@ -68,8 +68,12 @@ os dois atalhos podem ser alterados nas configurações. A área se ajusta só p
 gesto de 3 dedos acima: não há seletor de área
 arrastando um retângulo. Com a mesa ON o touchpad físico para de responder,
 porque o daemon o segura em modo exclusivo (`EVIOCGRAB`) para o libinput não
-brigar com os gestos. O overlay transparente mostra a borda discreta da área e
-todos os contatos ativos no minimapa, sem texto nem tonalidade sobre o aplicativo.
+brigar com os gestos. Com a mesa ligada, gestos do GNOME/Plasma, outros
+gerenciadores e aplicativos que dependem do multitouch direto do pad não recebem
+esses toques. A rolagem e o zoom deste app continuam via roda e teclas simuladas;
+os gestos nativos voltam quando a mesa está desligada. O overlay transparente
+mostra a borda discreta da área e todos os contatos ativos no minimapa, sem texto
+nem tonalidade sobre o aplicativo.
 
 ## Como funciona
 
