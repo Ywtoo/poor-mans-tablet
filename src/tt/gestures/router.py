@@ -20,19 +20,61 @@ class GestureCoordinator:
         self.x_axis = x_axis
         self.y_axis = y_axis
         self.pad_x_range = max(1, x_axis.max - x_axis.min)
+        self.write_lock_draining = False
 
-    def process(self, touch_frame, current_time, shift_held=False):
+    @property
+    def write_lock_contact_id(self):
+        """The drawing recognizer owns the contact; this layer enforces it."""
+        return getattr(self.drawing, "write_lock_contact_id", None)
+
+    def arm_key_write(self, finger_ids):
+        """Arm a Shift/configured-key stroke only for exactly one contact."""
+        if (len(finger_ids) != 1 or self.write_lock_contact_id is not None
+                or self.write_lock_draining):
+            return False
+        contact_id = finger_ids[0]
+        self.drawing.arm_key_write(contact_id)
+        return True
+
+    def process(self, touch_frame, current_time):
         """Consume the one shared contact snapshot produced by FingerTracker."""
         if not isinstance(touch_frame, TouchFrame):
             raise TypeError("process() expects a TouchFrame")
         return self.frame(touch_frame.contact_ids, touch_frame.points,
-                          current_time, shift_held,
-                          touch_frame.movement_by_id)
+                          current_time, touch_frame.movement_by_id)
 
-    def frame(self, finger_ids, finger_points, current_time, shift_held=False,
-              movement_by_id=None):
+    def frame(self, finger_ids, finger_points, current_time, movement_by_id=None):
         """Dispatch a frame. Return True when the tablet should stop."""
         finger_count = len(finger_points)
+
+        # During a one-finger writing lock, keep ownership with the initiating
+        # contact. Extra contacts (including palms) cannot become gestures.
+        # Once the owner lifts, discard the rest of that episode until all
+        # contacts are up, so a palm cannot turn into a scroll or emergency stop.
+        owner_contact_id = self.write_lock_contact_id
+        if owner_contact_id is not None:
+            if owner_contact_id in finger_ids:
+                index = finger_ids.index(owner_contact_id)
+                contact_id = finger_ids[index]
+                movement = ({contact_id: movement_by_id[contact_id]}
+                            if movement_by_id and contact_id in movement_by_id
+                            else None)
+                self.scroll.reset()
+                self.drawing.frame(
+                    [contact_id], [finger_points[index]], current_time,
+                    self.pad_x_range, movement)
+                return False
+            self.write_lock_draining = finger_count > 0
+            self.scroll.reset()
+            if self.write_lock_draining:
+                self.drawing.frame([], [], current_time, self.pad_x_range,
+                                   None)
+                return False
+        elif self.write_lock_draining:
+            if finger_count:
+                return False
+            self.write_lock_draining = False
+
         if finger_count >= 4:
             return True
         if finger_count == 3:
@@ -42,12 +84,15 @@ class GestureCoordinator:
         self.undo.on_finger_count(finger_count, current_time)
         self.resize_move.frame(finger_ids, finger_points, current_time,
                                 movement_by_id)
+        if finger_count != 2:
+            # Release synthetic scroll keys before the next pointer/stroke.
+            self.scroll.reset()
         eraser_pending = self.drawing.frame(
             finger_ids, finger_points, current_time, self.pad_x_range,
-            shift_held, movement_by_id)
+            movement_by_id)
         if finger_count == 2 and not eraser_pending:
             self.scroll.frame(finger_points, current_time, movement_by_id, finger_ids)
-        else:
+        elif finger_count == 2:
             self.scroll.reset()
         return False
 

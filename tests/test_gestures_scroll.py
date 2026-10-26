@@ -14,6 +14,7 @@ import random
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -203,6 +204,11 @@ def fake_wheel(natural):
     obj.scroll_uinput = FakeDevice(obj.writes)
     obj.keyboard_uinput = FakeDevice(obj.writes, "kbd")
     obj.ctrl_held = False
+    obj.zoom_keys = (ecodes.KEY_LEFTCTRL,)
+    obj.scroll_modifiers = {"vertical": (), "horizontal": ()}
+    obj.scroll_wheel_axes = {"vertical": "vertical", "horizontal": "horizontal"}
+    obj.scroll_sensitivity = {"vertical": 1.0, "horizontal": 1.0}
+    obj.scroll_keys_held = ()
     obj._last_pinch = 0.0
     return obj
 
@@ -258,6 +264,74 @@ class WheelEventSigns(unittest.TestCase):
                     if c == ecodes.REL_WHEEL_HI_RES)
         self.assertAlmostEqual(units, wheel_keys.SCROLL_VERTICAL_SCALE,
                                delta=wheel_keys.SCROLL_VERTICAL_SCALE * 0.02)
+
+
+class ConfigurableScrolling(unittest.TestCase):
+    def test_default_navigation_sends_photoshop_chords_on_the_vertical_wheel(self):
+        events = []
+        def device(_capabilities, name):
+            return FakeDevice(events, "wheel" if name.endswith("Scroll") else "kbd")
+        with patch.object(wheel_keys, "_natural_scroll", return_value=(True, "test")), \
+                patch.object(wheel_keys, "UInput", side_effect=device), \
+                patch.object(wheel_keys.time, "sleep"):
+            dev = wheel_keys.WheelKeys()
+            self.assertEqual(dev.zoom_keys, (ecodes.KEY_LEFTALT,))
+            dev.scroll(0, .1)
+            self.assertEqual(events[0], ("kbd", ecodes.KEY_LEFTCTRL, 1))
+            self.assertIn(("wheel", ecodes.REL_WHEEL_HI_RES, 180), events)
+            self.assertFalse(any(code == ecodes.REL_HWHEEL_HI_RES for _tag, code, _value in events))
+            dev.pinch(1)
+            self.assertIn(("kbd", ecodes.KEY_LEFTCTRL, 0), events)
+            self.assertIn(("kbd", ecodes.KEY_LEFTALT, 1), events)
+            dev.close()
+
+    def test_each_axis_uses_its_own_sensitivity(self):
+        dev = fake_wheel(True)
+        dev.scroll_sensitivity = {"vertical": .25, "horizontal": .5}
+        dev.scroll(.1, .1)
+        values = {code: value for tag, code, value in dev.writes
+                  if tag == "wheel" and code in (ecodes.REL_WHEEL_HI_RES,
+                                                  ecodes.REL_HWHEEL_HI_RES)}
+        self.assertEqual(values[ecodes.REL_WHEEL_HI_RES], 60)
+        self.assertEqual(values[ecodes.REL_HWHEEL_HI_RES], -90)
+
+    def test_modifier_precedes_wheel_and_stays_held_until_release(self):
+        dev = fake_wheel(True)
+        dev.scroll_modifiers["vertical"] = (ecodes.KEY_LEFTALT,)
+        with patch.object(wheel_keys.time, "sleep"):
+            dev.scroll(.1, 0)
+            dev.scroll(.1, 0)
+        self.assertEqual(dev.writes[0], ("kbd", ecodes.KEY_LEFTALT, 1))
+        self.assertEqual(dev.writes.count(("kbd", ecodes.KEY_LEFTALT, 1)), 1)
+        self.assertNotIn(("kbd", ecodes.KEY_LEFTALT, 0), dev.writes)
+        dev.reset()
+        self.assertEqual(dev.writes[-1], ("kbd", ecodes.KEY_LEFTALT, 0))
+
+    def test_axes_with_different_keys_do_not_leak_the_previous_modifier(self):
+        dev = fake_wheel(True)
+        dev.scroll_modifiers = {"vertical": (ecodes.KEY_LEFTALT,),
+                                "horizontal": (ecodes.KEY_LEFTSHIFT,)}
+        with patch.object(wheel_keys.time, "sleep"):
+            dev.scroll(.1, .1)
+        dev.close()
+        keys = [event for event in dev.writes if event[0] == "kbd"]
+        self.assertEqual(keys, [("kbd", ecodes.KEY_LEFTALT, 1),
+                                ("kbd", ecodes.KEY_LEFTALT, 0),
+                                ("kbd", ecodes.KEY_LEFTSHIFT, 1),
+                                ("kbd", ecodes.KEY_LEFTSHIFT, 0)])
+
+    def test_zoom_releases_scroll_key_before_latching_its_own(self):
+        dev = fake_wheel(True)
+        dev.scroll_modifiers["horizontal"] = (ecodes.KEY_LEFTSHIFT,)
+        with patch.object(wheel_keys.time, "sleep"):
+            dev.scroll(0, .1)
+            dev.pinch(1)
+        dev.close()
+        self.assertEqual([event for event in dev.writes if event[0] == "kbd"],
+                         [("kbd", ecodes.KEY_LEFTSHIFT, 1),
+                          ("kbd", ecodes.KEY_LEFTSHIFT, 0),
+                          ("kbd", ecodes.KEY_LEFTCTRL, 1),
+                          ("kbd", ecodes.KEY_LEFTCTRL, 0)])
 
 
 class PinchHoldsControl(unittest.TestCase):

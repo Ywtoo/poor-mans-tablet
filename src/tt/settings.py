@@ -1,5 +1,6 @@
 """Configuration defaults, persistence and application paths."""
 import json
+import math
 import os
 import sys
 from copy import deepcopy
@@ -19,20 +20,49 @@ VERSION_FILE = Path(__file__).resolve().parent / "VERSION"
 APP_ID = "io.github.ywtoo.PoorMansTablet"
 DEBUG = bool(os.environ.get("TT_DEBUG"))
 
+PHOTOSHOP_NAVIGATION = {
+    "zoomModifier": "Alt",
+    "scrollVerticalModifier": "",
+    "scrollHorizontalModifier": "Ctrl",
+    "scrollVerticalWheel": "vertical",
+    "scrollHorizontalWheel": "vertical",
+}
+
 DEFAULT_CFG = {
+    "language": "auto",
     # Empty = detect the touchpad from its capabilities. Set a substring of
     # the device name only if detection picks the wrong node.
     "deviceName": "",
     "screen": {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0},
+    "fitAspect": True,
     "invertX": False,
     "invertY": False,
+    "drawKey": "Shift",
+    "undoShortcut": "Ctrl+Z",
+    **PHOTOSHOP_NAVIGATION,
+    "scrollVerticalSensitivity": 1.0,
+    "scrollHorizontalSensitivity": 1.0,
+    "toggleShortcut": "Ctrl+Alt+Shift+T",
+    "resetShortcut": "Ctrl+Alt+Shift+R",
+    # Optional application-specific eraser mode shortcut, e.g. "E" or
+    # "Ctrl+E". Empty keeps the existing right-button eraser behaviour.
+    "eraserShortcut": "",
     "calibrated": False,
 }
 LEGACY_KEYS = ("region",)
 
 
+def normalize_scroll_sensitivity(value):
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return 1.0
+    return min(2.0, max(0.1, value)) if math.isfinite(value) else 1.0
+
+
 def load_cfg():
     config = deepcopy(DEFAULT_CFG)
+    user_config = {}
     if CFG_PATH.exists():
         try:
             user_config = json.loads(CFG_PATH.read_text())
@@ -54,6 +84,16 @@ def load_cfg():
         min(screen_area["y0"], screen_area["y1"]),
         max(screen_area["y0"], screen_area["y1"]),
     )
+    for name in ("scrollVerticalSensitivity", "scrollHorizontalSensitivity"):
+        config[name] = normalize_scroll_sensitivity(config[name])
+    # Existing, explicitly saved horizontal bindings used the native horizontal
+    # wheel before output-axis selection was introduced. Preserve those choices.
+    if ("scrollHorizontalModifier" in user_config
+            and "scrollHorizontalWheel" not in user_config):
+        config["scrollHorizontalWheel"] = "horizontal"
+    for name in ("scrollVerticalWheel", "scrollHorizontalWheel"):
+        if config[name] not in ("vertical", "horizontal"):
+            config[name] = PHOTOSHOP_NAVIGATION[name]
     return config
 
 

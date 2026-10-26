@@ -1,4 +1,4 @@
-"""Draw the area border, gesture hints and minimap. No GTK or window state here."""
+"""Draw the transparent area outline and minimap. No GTK window state here."""
 import math
 
 
@@ -35,31 +35,11 @@ def rounded_rect(drawing_context, position_x, position_y, width, height, corner_
     drawing_context.close_path()
 
 
-def draw_text(drawing_context, position_x, position_y, text, size, rgba,
-              align="left", max_width=None):
-    drawing_context.select_font_face("sans-serif", 0, 0)
-    drawing_context.set_font_size(size)
-    if max_width:
-        # a long line drawn centered runs off both edges; shrink it to fit instead
-        width = drawing_context.text_extents(text).width
-        if width > max_width:
-            drawing_context.set_font_size(size * max_width / width)
-    text_extents = drawing_context.text_extents(text)
-    text_origin_x = position_x - (text_extents.width / 2 if align == "center" else 0)
-    text_origin_y = position_y - (text_extents.height / 2 if align == "center" else 0)
-    drawing_context.set_source_rgba(*rgba)
-    drawing_context.move_to(text_origin_x, text_origin_y)
-    drawing_context.show_text(text)
-
-
 def draw_area_border(drawing_context, screen_area, screen_width, screen_height):
     # discreet outline of the mapped area (a guide, not a distraction)
     area_left, area_top, area_right, area_bottom = (
         screen_area["x0"] * screen_width, screen_area["y0"] * screen_height,
         screen_area["x1"] * screen_width, screen_area["y1"] * screen_height)
-    drawing_context.set_source_rgba(0, 0.9, 0.9, 0.025)
-    drawing_context.rectangle(area_left, area_top, area_right - area_left, area_bottom - area_top)
-    drawing_context.fill()
     drawing_context.set_line_width(2)
     drawing_context.set_source_rgba(0, 0.9, 0.9, 0.45)
     drawing_context.rectangle(
@@ -71,22 +51,7 @@ def draw_area_border(drawing_context, screen_area, screen_width, screen_height):
     drawing_context.stroke()
 
 
-def draw_help(drawing_context, screen_width):
-    for line_index, line in enumerate((
-        "tablet on · 1 finger moves the pointer, the pad buttons click-drag",
-        "draw: 2 quick taps (hold the finger down) or SHIFT · CapsLock too",
-        "eraser: drag with the right button · 1 still + 2 taps = eraser mode",
-        "2 fingers: scroll · spread/pinch: zoom · 3 quick taps: undo",
-        "3 fingers, 1 parked in a corner: resize/move the area",
-        "2 on one side + the 3rd sweeping: off · 4 fingers: emergency off",
-    )):
-        draw_text(
-            drawing_context, screen_width / 2, 16 + line_index * 14,
-            line, 11, (0, 0.9, 0.9, 0.4),
-            align="center", max_width=screen_width * 0.94)
-
-
-def draw_minimap(drawing_context, screen_area, live_position, screen_width, screen_height):
+def draw_minimap(drawing_context, screen_area, live_positions, screen_width, screen_height):
     minimap_width = min(280.0, screen_width * 0.22)
     minimap_height = minimap_width * (screen_height / screen_width if screen_width else 0.6)
     minimap_left, minimap_top = (
@@ -110,12 +75,26 @@ def draw_minimap(drawing_context, screen_area, live_position, screen_width, scre
     drawing_context.set_source_rgba(1, 0.8, 0, 0.9)
     drawing_context.rectangle(area_left, area_top, area_width, area_height)
     drawing_context.stroke()
-    if live_position:
+    if live_positions and len(live_positions) == 2 and isinstance(live_positions[0], (int, float)):
+        # Accept the single-point format written by older tablet sessions.
+        live_positions = [live_positions]
+    for live_position in live_positions or ():
         drawing_context.set_source_rgba(1, 1, 1, 0.95)
         drawing_context.arc(
             minimap_left + live_position[0] * minimap_width,
             minimap_top + live_position[1] * minimap_height,
-            6,
+            8,
+            0,
+            2 * math.pi,
+        )
+        drawing_context.set_source_rgba(0.02, 0.04, 0.08, 0.9)
+        drawing_context.fill_preserve()
+        drawing_context.set_source_rgba(1, 1, 1, 0.98)
+        drawing_context.set_line_width(2)
+        drawing_context.arc(
+            minimap_left + live_position[0] * minimap_width,
+            minimap_top + live_position[1] * minimap_height,
+            5,
             0,
             2 * math.pi,
         )

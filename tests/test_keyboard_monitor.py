@@ -41,6 +41,7 @@ class KeyboardMonitoring(unittest.TestCase):
             "second": FakeKeyboard(11, [ecodes.KEY_LEFTSHIFT]),
             "virtual": FakeKeyboard(12, [ecodes.KEY_LEFTSHIFT], "Virtual keyboard"),
             "mouse": FakeKeyboard(13, [ecodes.BTN_LEFT]),
+            "own-output": FakeKeyboard(14, [ecodes.KEY_LEFTSHIFT], "PoorMans-Tablet-Keys"),
         }
         self.monitor = keyboard.KeyboardMonitor((keyboard.SHIFT_KEYS,))
         self.addCleanup(self.monitor.close)
@@ -56,6 +57,7 @@ class KeyboardMonitoring(unittest.TestCase):
         self.assertEqual(self.monitor.file_descriptors, [10, 11])
         self.assertTrue(self.devices["virtual"].closed)
         self.assertTrue(self.devices["mouse"].closed)
+        self.assertTrue(self.devices["own-output"].closed)
 
     def test_hotkeys_can_read_modifiers_before_the_trigger_is_released(self):
         device = self.devices["first"]

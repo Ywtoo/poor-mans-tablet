@@ -34,27 +34,42 @@ Ltd. — o nome é sobre a ideia, não sobre a marca.*
 
 Um atalho troca o pad entre touchpad normal e mesa. No modo mesa:
 
-| Gesto | Efeito |
-|---|---|
-| 1 dedo deslizando | move o ponteiro |
-| **botão esquerdo do pad** + dedo | clique-arraste — mover janela, selecionar texto; **não** desenha |
-| **2 toques rápidos**, segurando o dedo no segundo | desenha enquanto o dedo ficar em cima |
-| **Shift** segurado, ou **CapsLock ON** | desenha enquanto segurado |
-| **1 dedo parado + o outro dando 2 toques rápidos** | alterna o modo borracha (persistente, com notificação) |
-| **botão direito do pad** + dedo | apaga enquanto o botão estiver pressionado |
-| **2 dedos arrastando juntos** | rolagem |
-| **2 dedos afastando/juntando** | zoom |
-| **3 dedos: 1 parado num canto do pad + os outros 2 afastando** | redimensiona a área mapeada |
-| 3 dedos: âncora no canto + os outros 2 **deslizando juntos** | move a área mapeada |
-| **toque rápido com 3 dedos** | desfazer (Ctrl+Z no app focado) |
-| **2 dedos na mesma lateral + um 3º varrendo pra baixo/cima** | liga/desliga a mesa — funciona até com ela desligada |
-| 4 dedos | desliga |
+| Prévia | Gesto | Ação / atalho |
+|---|---|---|
+| <img src="docs/assets/gestures/animated/draw.gif" width="84" height="48" alt="Um dedo desenhando um traço livre"> | **1 dedo** + botão esquerdo, tecla de desenho, **CapsLock ON** ou **2 toques** (segurando o segundo) | Desenhar; a tecla é configurável. |
+| <img src="docs/assets/gestures/animated/scroll-vertical.gif" width="84" height="48" alt="Dois dedos deslizando para cima e para baixo"> | **2 dedos deslizando na vertical** | Rolagem vertical. O gesto simula a tecla escolhida automaticamente; a sensibilidade tem seu próprio slider. |
+| <img src="docs/assets/gestures/animated/scroll-horizontal.gif" width="84" height="48" alt="Dois dedos deslizando para os lados"> | **2 dedos deslizando na horizontal** | Rolagem horizontal. O gesto simula a tecla escolhida automaticamente; a sensibilidade tem seu próprio slider. |
+| <img src="docs/assets/gestures/animated/zoom.gif" width="84" height="48" alt="Dois dedos aproximando e afastando"> | **2 dedos afastando / juntando** | Zoom; modificador + roda configuráveis. |
+| <img src="docs/assets/gestures/animated/undo.gif" width="84" height="48" alt="Toque rápido com três dedos"> | **Toque rápido com 3 dedos** | Desfazer; Ctrl+Z por padrão. |
+| <img src="docs/assets/gestures/animated/eraser.gif" width="84" height="48" alt="Uma mão parada e a outra dando dois toques"> | **1 dedo parado + o outro dando 2 toques rápidos (×2)** | Envia o atalho de borracha configurado ou alterna o modo botão direito. |
+| <img src="docs/assets/gestures/animated/resize.gif" width="84" height="48" alt="Dedo fixo no canto do touchpad enquanto dois dedos afastam"> | **1 dedo fixo no canto do touchpad + 2 afastando** | Redimensionar a área mapeada. |
+| <img src="docs/assets/gestures/animated/move.gif" width="84" height="48" alt="Dedo fixo no canto do touchpad enquanto dois dedos deslizam"> | **1 dedo fixo no canto do touchpad + 2 deslizando juntos** | Mover a área mapeada. |
+| <img src="docs/assets/gestures/animated/power.gif" width="84" height="48" alt="Dois dedos fixos em uma lateral e um terceiro deslizando"> | **2 dedos fixos na mesma lateral + o terceiro deslizando na vertical** | Ligar/desligar, inclusive com a mesa desligada; Ctrl+Alt+Shift+T por padrão. |
+| <img src="docs/assets/gestures/animated/exit.gif" width="84" height="48" alt="Quatro dedos encostando juntos"> | **4 dedos encostando juntos** | Desligar de emergência: encerrar a sessão da mesa. |
+| <img src="docs/assets/gestures/animated/reset.gif" width="84" height="48" alt="Restaurar a área para a tela toda"> | **Botão de reset ou atalho do teclado** | Restaurar a área para a tela toda; Ctrl+Alt+Shift+R por padrão. |
 
-`Ctrl+Alt+Shift+T` liga/desliga; `Ctrl+Alt+Shift+R` volta a área ao tamanho
-máximo. A área se ajusta só pelo gesto de 3 dedos acima: não há seletor de área
+O **botão direito do pad** também permite o uso momentâneo da borracha/botão
+direito durante o desenho, conforme o aplicativo em foco.
+
+Com o **CapsLock ativo**, um dedo inicia o desenho e fica como dono da sequência.
+O mesmo acontece ao pressionar a tecla de desenho configurada enquanto há
+exatamente um dedo no touchpad. Os contatos extras são ignorados até esse dedo
+levantar; se outros ainda estiverem apoiados, também precisam sair antes de um
+novo gesto começar. Pressionar a tecla sem dedos ou com mais de um dedo não arma
+a escrita. O gesto de dois toques continua independente dessa trava. Enquanto
+ela estiver ativa, o desligamento de emergência também é ignorado; solte toda a
+sequência de contatos antes de iniciar outro gesto.
+
+O gesto de 4 dedos é tratado dentro da sessão da mesa; ele não consegue responder
+se esse processo parar de ler as entradas.
+
+Por padrão, `Ctrl+Alt+Shift+T` liga/desliga e `Ctrl+Alt+Shift+R` restaura a área;
+os dois atalhos podem ser alterados nas configurações. A área se ajusta só pelo
+gesto de 3 dedos acima: não há seletor de área
 arrastando um retângulo. Com a mesa ON o touchpad físico para de responder,
 porque o daemon o segura em modo exclusivo (`EVIOCGRAB`) para o libinput não
-brigar com os gestos. Uma guia azul mostra a área mapeada e onde está seu dedo.
+brigar com os gestos. O overlay transparente mostra a borda discreta da área e
+todos os contatos ativos no minimapa, sem texto nem tonalidade sobre o aplicativo.
 
 ## Como funciona
 
@@ -92,6 +107,21 @@ instalar pela metade: `python3-evdev` é a imprescindível, e
 
 Depois: `poor-mans-tablet toggle`, ou `Ctrl+Alt+Shift+T` com o serviço de usuário
 rodando (`systemctl --user status poor-mans-tablet`).
+
+O instalador também cria o app **Poor Man's Tablet** no menu de aplicativos e o
+comando `poor-mans-tablet-config`. A janela mostra os gestos, o touchpad e a
+resolução detectados; permite editar as teclas e combinações, inverter os eixos,
+ligar/desligar e resetar a área para a tela toda. O CapsLock segue como opção de
+desenho contínuo, sem aparecer na lista editável.
+
+As linhas de rolagem vertical e horizontal têm **sliders de sensibilidade**
+independentes e seletores de tecla opcional. CapsLock aparece junto das alternativas
+de desenho.
+A interface tem um seletor **Português / English** e lembra o idioma escolhido.
+O padrão de navegação inicial usa os atalhos de roda no estilo Photoshop: roda
+normal na vertical, **Ctrl + roda** na horizontal e **Alt + roda** no zoom. O
+eixo da roda enviada ao app é selecionável; **Padrão Photoshop** restaura essas
+teclas sem alterar a sensibilidade da rolagem.
 
 ## Uso
 
@@ -137,8 +167,8 @@ KDE, e qualquer segundo touchpad físico.
 - **Sem pressão.** Um touchpad sente dedos, então não há pressão para enviar: apps
   que só aceitam caneta precisam ser configurados para desenhar com o ponteiro
   (Krita: "desenhar com o cursor de seta"; GIMP: "pintar ao clicar").
-- **O zoom é Ctrl+roda**, então dá zoom onde Ctrl+roda dá zoom e em nenhum outro
-  lugar.
+- **O zoom envia o modificador configurado + roda** (Alt por padrão); ajuste
+  essa combinação nas configurações conforme o aplicativo em foco.
 - **A guia precisa de uma conexão X** (X11 ou XWayland). Sem servidor X não há
   guia: o daemon para de tentar depois de três quedas e a mesa segue funcionando.
 
@@ -157,8 +187,8 @@ multi-monitor e um pacote de distro em vez do `install.sh` copiar arquivos.
   está concedendo.
 - **Grab exclusivo do pad enquanto ON** (`EVIOCGRAB`): nada mais, nem o libinput,
   vê o touchpad até a mesa desligar.
-- **Manda teclas para o app focado** — Ctrl+Z no toque de desfazer e um Ctrl
-  segurado durante o zoom de pinça. Não é efeito colateral: é assim que rolagem,
+- **Manda teclas para o app focado** — o atalho configurado no desfazer e os
+  modificadores de zoom segurados durante a pinça. Não é efeito colateral: é assim que rolagem,
   zoom e desfazer funcionam sem tirar as mãos do pad.
 - **Lê suas próprias configurações e estado:** a direção de rolagem do sistema e
   `/sys/class/leds/input*::capslock/brightness` para o CapsLock.

@@ -239,7 +239,7 @@ class FakePopen:
 
 
 class OverlaySpawning(unittest.TestCase):
-    """The blue area guide is a plain X11 window: it belongs on an X11 session
+    """The area guide is a plain X11 window: it belongs on an X11 session
     as much as on Wayland through XWayland. What has to be bounded is a child
     that cannot connect at all (a headless service), which must not be respawned
     once per second forever."""
@@ -247,8 +247,7 @@ class OverlaySpawning(unittest.TestCase):
     def setUp(self):
         self.spawned = []
         self.saved = {name: getattr(overlay, name)
-                      for name in ("subprocess", "OVERLAY", "RUN_DIR",
-                                   "refresh_display_env")}
+                      for name in ("subprocess", "OVERLAY", "RUN_DIR")}
         self.saved_session = os.environ.get("XDG_SESSION_TYPE")
         self.addCleanup(self._restore_session)
         self.tmp = tempfile.TemporaryDirectory()
@@ -263,7 +262,6 @@ class OverlaySpawning(unittest.TestCase):
             Popen=fake_popen, STDOUT=-1, DEVNULL=-2)
         overlay.OVERLAY = Path(__file__)
         overlay.RUN_DIR = Path(self.tmp.name)
-        overlay.refresh_display_env = lambda: None
 
     def tearDown(self):
         for name, value in self.saved.items():
@@ -404,7 +402,7 @@ class AreaResetCommands(unittest.TestCase):
                       patch.object(cli, "spawn_serve", return_value=True) as spawn):
                     cli.reselect()
                     save.assert_called_once_with({
-                        "screen": FULL, "calibrated": False,
+                        "screen": FULL, "calibrated": False, "fitAspect": False,
                         "invertX": True, "deviceName": "My Touchpad"})
                     if pid:
                         kill.assert_called_once_with(pid, cli.signal.SIGTERM)

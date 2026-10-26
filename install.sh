@@ -12,14 +12,27 @@ fi
 # works (misaligned pointer / no resident service and no overlay).
 missing=""
 python3 -c "import Xlib.display" 2>/dev/null || missing+=" python3-xlib"
-python3 -c "import gi; gi.require_version('Gtk','3.0')" 2>/dev/null || missing+=" PyGObject+GTK3 (python3-gobject/gtk3)"
+python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('Gdk','3.0'); gi.require_version('GdkPixbuf','2.0'); from gi.repository import Gtk, Gdk, GdkPixbuf" 2>/dev/null || missing+=" PyGObject+GTK3 (python3-gobject/gtk3)"
 python3 -c "import cairo" 2>/dev/null || missing+=" pycairo (python3-cairo/python-cairo)"
 [ -n "$missing" ] && echo "WARNING: missing:$missing — mapping may fall back to 1920x1080 and the 'run' service (hotkey + overlay) will not start." >&2
 command -v notify-send >/dev/null || echo "WARNING: notify-send missing (libnotify) — you will not see any on/off message." >&2
 
-mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/poor-mans-tablet" "$HOME/.config/systemd/user"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/poor-mans-tablet" \
+  "$HOME/.local/share/applications" \
+  "$HOME/.local/share/icons/hicolor/scalable/apps" \
+  "$HOME/.config/systemd/user"
 install -m 755 "$SRC/src/poor-mans-tablet" "$HOME/.local/bin/poor-mans-tablet"
+install -m 755 "$SRC/src/poor-mans-tablet-config" "$HOME/.local/bin/poor-mans-tablet-config"
 install -m 755 "$SRC/src/calib_overlay.py" "$HOME/.local/lib/poor-mans-tablet/calib_overlay.py"
+install -m 644 "$SRC/src/config_app.py" "$HOME/.local/lib/poor-mans-tablet/config_app.py"
+install -m 644 "$SRC/docs/assets/gesture-atlas.svg" "$HOME/.local/lib/poor-mans-tablet/gesture-atlas.svg"
+mkdir -p "$HOME/.local/lib/poor-mans-tablet/gestures"
+install -m 644 "$SRC"/docs/assets/gestures/*.svg "$HOME/.local/lib/poor-mans-tablet/gestures/"
+mkdir -p "$HOME/.local/lib/poor-mans-tablet/gestures/animated"
+install -m 644 "$SRC"/docs/assets/gestures/animated/*.gif \
+  "$HOME/.local/lib/poor-mans-tablet/gestures/animated/"
+install -m 644 "$SRC/docs/assets/tablet-icon.svg" \
+  "$HOME/.local/share/icons/hicolor/scalable/apps/poor-mans-tablet.svg"
 rm -rf "$HOME/.local/lib/poor-mans-tablet/tt"
 cp -r "$SRC/src/tt" "$HOME/.local/lib/poor-mans-tablet/tt"
 find "$HOME/.local/lib/poor-mans-tablet/tt" -name __pycache__ -type d -prune -exec rm -rf {} +
@@ -62,8 +75,27 @@ systemctl --user daemon-reload
 systemctl --user enable poor-mans-tablet
 systemctl --user restart poor-mans-tablet
 
+cat > "$HOME/.local/share/applications/poor-mans-tablet-config.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Poor Man's Tablet — Settings
+Name[pt]=Poor Man's Tablet — Configurações
+Name[pt_BR]=Poor Man's Tablet — Configurações
+Comment=Configure gestures, shortcuts and scrolling
+Comment[pt]=Configurar gestos, atalhos e rolagem
+Comment[pt_BR]=Configurar gestos, atalhos e rolagem
+Exec=$HOME/.local/bin/poor-mans-tablet-config
+Icon=$HOME/.local/share/icons/hicolor/scalable/apps/poor-mans-tablet.svg
+Terminal=false
+Categories=Utility;Graphics;
+EOF
+command -v update-desktop-database >/dev/null \
+  && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+command -v gtk-update-icon-cache >/dev/null \
+  && gtk-update-icon-cache -f "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+
 if ! id -nG "$USER" | grep -qw input; then
   echo "WARNING: run 'pkexec ./root_setup.sh' once and log out/in (input group)."
 fi
 
-echo "Installed. Shortcut: Ctrl+Alt+Shift+T  |  reset area and restart: poor-mans-tablet reselect"
+echo "Installed. Open settings: poor-mans-tablet-config  |  shortcut: Ctrl+Alt+Shift+T"

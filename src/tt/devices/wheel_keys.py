@@ -1,5 +1,4 @@
-"""Auxiliary synthetic devices: a wheel device for scrolling and a keyboard
-device for the Ctrl+Z undo pulse and pinch zoom (Ctrl+wheel)."""
+"""Synthetic wheel and keyboard devices for scroll, zoom and shortcut output."""
 import os
 import subprocess
 import time
@@ -7,10 +6,13 @@ from pathlib import Path
 
 from evdev import AbsInfo, UInput, ecodes
 
+from .shortcuts import MODIFIER_KEYS, parse_shortcut
+from ..settings import PHOTOSHOP_NAVIGATION, normalize_scroll_sensitivity
+
 WHEEL_UNITS_PER_DETENT = 120
-# Full Ctrl latch → first wheel beat, so the client sees the modifier.
+# Full modifier latch → first wheel beat, so the client sees the modifier.
 PINCH_MODIFIER_SETTLE = 0.035
-# A pinch episode may keep Ctrl latched at most this long without a new detent.
+# A pinch may keep its modifier latched at most this long without a new detent.
 PINCH_HOLD_TIMEOUT = 0.25
 # High resolution wheel scales:
 # 120 units = standard 1 discrete wheel notch on modern Wayland/libinput.
@@ -55,7 +57,7 @@ def _gsettings_natural_scroll():
         settings_output = subprocess.run(["gsettings", "get",
                               "org.gnome.desktop.peripherals.touchpad",
                               "natural-scroll"],
-                             capture_output=True, text=True, timeout=2.0).stdout
+                             capture_output=True, text=True, timeout=0.75).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     value = settings_output.strip().strip("'")
@@ -76,9 +78,10 @@ def _natural_scroll(device_name=None):
 
 
 class WheelKeys:
-    """The synthetic wheel (scroll + pinch) and keyboard pulse (Ctrl+Z)."""
+    """The synthetic wheel and keyboard used by scroll, zoom and undo."""
 
-    def __init__(self, pad_name=None):
+    def __init__(self, pad_name=None, eraser_shortcut="", undo_shortcut="Ctrl+Z",
+                 zoom_modifier="Alt", scroll_options=None):
         self.natural, source = _natural_scroll(pad_name)
         print(f"scroll: {'natural' if self.natural else 'inverted'} "
               f"(system setting from {source}; "
@@ -93,12 +96,66 @@ class WheelKeys:
         ]}
         self.scroll_uinput = UInput(scroll_caps,
                                     name="PoorMans-Tablet-Scroll")
+        self.eraser_keys = self._safe_shortcut(eraser_shortcut, (), True)
+        self.undo_keys = self._safe_shortcut(undo_shortcut, (ecodes.KEY_LEFTCTRL,
+                                                             ecodes.KEY_Z), True)
+        zoom_keys = self._safe_shortcut(zoom_modifier, (ecodes.KEY_LEFTALT,))
+        if not zoom_keys or not all(key in MODIFIER_KEYS for key in zoom_keys):
+            zoom_keys = (ecodes.KEY_LEFTALT,)
+        options = scroll_options or {}
+        self.scroll_modifiers = {
+            axis: self._safe_shortcut(options.get(f"scroll{axis.title()}Modifier",
+                                                 PHOTOSHOP_NAVIGATION[f"scroll{axis.title()}Modifier"]), ())
+            for axis in ("vertical", "horizontal")
+        }
+        self.scroll_sensitivity = {
+            axis: normalize_scroll_sensitivity(options.get(f"scroll{axis.title()}Sensitivity", 1))
+            for axis in ("vertical", "horizontal")
+        }
+        self.scroll_wheel_axes = {
+            axis: options.get(f"scroll{axis.title()}Wheel", PHOTOSHOP_NAVIGATION[f"scroll{axis.title()}Wheel"])
+            for axis in ("vertical", "horizontal")
+        }
+        self.scroll_keys_held = ()
+        keyboard_keys = {ecodes.KEY_LEFTCTRL, ecodes.KEY_Z,
+                         *self.eraser_keys, *self.undo_keys, *zoom_keys,
+                         *self.scroll_modifiers["vertical"], *self.scroll_modifiers["horizontal"]}
         self.keyboard_uinput = UInput(
-            {ecodes.EV_KEY: [ecodes.KEY_LEFTCTRL, ecodes.KEY_Z]},
+            {ecodes.EV_KEY: sorted(keyboard_keys)},
             name="PoorMans-Tablet-Keys")
         self.wheel_accumulator = {"vertical": 0.0, "horizontal": 0.0}
+        self.zoom_keys = zoom_keys
         self.ctrl_held = False
         self._last_pinch = 0.0
+
+    @staticmethod
+    def _safe_shortcut(shortcut, fallback, require_action_key=False):
+        if not shortcut and not fallback:
+            return ()
+        try:
+            return parse_shortcut(shortcut, require_action_key=require_action_key)
+        except ValueError as error:
+            if shortcut:
+                print(f"invalid shortcut ({error}); using default", flush=True)
+            return fallback
+
+    def _send_shortcut(self, key_codes):
+        self.release_scroll()
+        self.release_pinch()
+        for key_code in key_codes:
+            self.keyboard_uinput.write(ecodes.EV_KEY, key_code, 1)
+        self.keyboard_uinput.syn()
+        for key_code in reversed(key_codes):
+            self.keyboard_uinput.write(ecodes.EV_KEY, key_code, 0)
+        self.keyboard_uinput.syn()
+
+    def undo(self):
+        print(f"3 fingers: quick tap -> {self.undo_keys}", flush=True)
+        self._send_shortcut(self.undo_keys)
+
+    def eraser_toggle(self):
+        """Send the configured app shortcut once to toggle its eraser tool."""
+        self._send_shortcut(self.eraser_keys)
 
     def _emit_detents(self, axis, key, sign):
         while self.wheel_accumulator[axis] >= WHEEL_UNITS_PER_DETENT:
@@ -112,46 +169,59 @@ class WheelKeys:
         """Finger moving down (dy>0): natural = page follows the finger
         (positive wheel), inverted = classic wheel feel."""
         flip = 1 if self.natural else -1
-        vertical = flip * int(round(vertical_fraction * SCROLL_VERTICAL_SCALE))
-        # REL_HWHEEL has the opposite sign convention from REL_WHEEL: positive
-        # scrolls the viewport right (content left), so swipe-right needs a
-        # negative value for content to follow the finger.
-        horizontal = -flip * int(round(horizontal_fraction * SCROLL_HORIZONTAL_SCALE))
-        if vertical:
-            self.scroll_uinput.write(ecodes.EV_REL,
-                                     ecodes.REL_WHEEL_HI_RES, vertical)
-            self.wheel_accumulator["vertical"] += vertical
-            self._emit_detents("vertical", ecodes.REL_WHEEL, 1)
-        if horizontal:
-            self.scroll_uinput.write(ecodes.EV_REL,
-                                     ecodes.REL_HWHEEL_HI_RES, horizontal)
-            self.wheel_accumulator["horizontal"] += horizontal
-            self._emit_detents("horizontal", ecodes.REL_HWHEEL, 1)
-        if vertical or horizontal:
+        vertical = flip * int(round(vertical_fraction * SCROLL_VERTICAL_SCALE
+                                    * self.scroll_sensitivity["vertical"]))
+        horizontal = flip * int(round(horizontal_fraction * SCROLL_HORIZONTAL_SCALE
+                                       * self.scroll_sensitivity["horizontal"]))
+        if not vertical and not horizontal:
+            return
+        self.release_pinch()
+        for axis, amount in (("vertical", vertical), ("horizontal", horizontal)):
+            if not amount:
+                continue
+            if self.scroll_wheel_axes[axis] == "horizontal":
+                # Native horizontal wheel events have the opposite sign.
+                amount = -amount
+                high_res, discrete = ecodes.REL_HWHEEL_HI_RES, ecodes.REL_HWHEEL
+            else:
+                high_res, discrete = ecodes.REL_WHEEL_HI_RES, ecodes.REL_WHEEL
+            keys = self.scroll_modifiers[axis]
+            if keys != self.scroll_keys_held:
+                self.release_scroll()
+                for code in keys:
+                    self.keyboard_uinput.write(ecodes.EV_KEY, code, 1)
+                if keys:
+                    self.keyboard_uinput.syn()
+                    time.sleep(PINCH_MODIFIER_SETTLE)
+                self.scroll_keys_held = keys
+            self.scroll_uinput.write(ecodes.EV_REL, high_res, amount)
+            self.wheel_accumulator[axis] += amount
+            self._emit_detents(axis, discrete, 1)
             self.scroll_uinput.syn()
 
-    def undo(self):
-        print("3 fingers: quick tap -> Ctrl+Z", flush=True)
-        self.keyboard_uinput.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 1)
-        self.keyboard_uinput.write(ecodes.EV_KEY, ecodes.KEY_Z, 1)
-        self.keyboard_uinput.syn()
-        self.keyboard_uinput.write(ecodes.EV_KEY, ecodes.KEY_Z, 0)
-        self.keyboard_uinput.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 0)
-        self.keyboard_uinput.syn()
+    def release_scroll(self):
+        if self.scroll_keys_held:
+            for code in reversed(self.scroll_keys_held):
+                self.keyboard_uinput.write(ecodes.EV_KEY, code, 0)
+            self.keyboard_uinput.syn()
+            self.scroll_keys_held = ()
 
     def pinch(self, direction):
-        """Pinch in (direction=-1) or out (+1): Ctrl + one scroll detent.
+        """Pinch in (-1) or out (+1): the configured modifier + one detent.
 
-        Ctrl stays latched for the whole pinch episode and we wait one beat
+        The configured modifier chord stays latched for the pinch episode and
+        we wait one beat
         after latching it: Wayland clients get modifier state through an
         asynchronous wl_keyboard.modifiers event, so a wheel emitted in the
         same microsecond as the keypress is still seen as a plain scroll and
         browser PDF viewers ignore it instead of zooming."""
+        self.release_scroll()
         current_time = time.monotonic()
         if self.ctrl_held and current_time - self._last_pinch > PINCH_HOLD_TIMEOUT:
             self.release_pinch()
         if not self.ctrl_held:
-            self.keyboard_uinput.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 1)
+            for key_code in self.zoom_keys:
+                self.keyboard_uinput.write(ecodes.EV_KEY, key_code, 1)
             self.keyboard_uinput.syn()
             self.ctrl_held = True
             time.sleep(PINCH_MODIFIER_SETTLE)
@@ -163,16 +233,19 @@ class WheelKeys:
 
     def release_pinch(self):
         if self.ctrl_held:
-            self.keyboard_uinput.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 0)
+            for key_code in reversed(self.zoom_keys):
+                self.keyboard_uinput.write(ecodes.EV_KEY, key_code, 0)
             self.keyboard_uinput.syn()
             self.ctrl_held = False
 
     def reset(self):
+        self.release_scroll()
         self.release_pinch()
         self.wheel_accumulator["vertical"] = 0.0
         self.wheel_accumulator["horizontal"] = 0.0
 
     def close(self):
+        self.release_scroll()
         self.release_pinch()
         self.scroll_uinput.close()
         self.keyboard_uinput.close()

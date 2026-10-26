@@ -12,7 +12,7 @@ def import_display_env():
             ["systemctl", "--user", "import-environment",
              "WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE",
              "XDG_CURRENT_DESKTOP"],
-            check=False, capture_output=True, timeout=5,
+            check=False, capture_output=True, timeout=1,
         )
     except Exception:
         pass
@@ -23,7 +23,7 @@ def refresh_display_env():
     the service may have started before KDE exported them."""
     try:
         environment_output = subprocess.run(["systemctl", "--user", "show-environment"],
-                             capture_output=True, text=True, timeout=3).stdout
+                             capture_output=True, text=True, timeout=1).stdout
         for line in environment_output.splitlines():
             variable_name, separator, variable_value = line.partition("=")
             if (separator and variable_value

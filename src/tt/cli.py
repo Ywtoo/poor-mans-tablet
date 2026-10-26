@@ -38,19 +38,17 @@ def spawn_serve():
     return True
 
 
-ON_TEXT = ("ON — draw with two quick taps (keep the finger down) "
-           "· off: Ctrl+Alt+Shift+T, or 4 fingers")
-
-
 def toggle():
+    toggle_shortcut = load_cfg().get("toggleShortcut", "Ctrl+Alt+Shift+T")
     tablet_pid = running_pid()
     if tablet_pid:
         os.kill(tablet_pid, signal.SIGTERM)
-        notify("OFF — normal touchpad. Back on: Ctrl+Alt+Shift+T or the "
-               "3-finger sweep.")
+        notify(f"OFF — normal touchpad. Back on: {toggle_shortcut} "
+               "or the 3-finger sweep.")
         return
     if spawn_serve():
-        notify(ON_TEXT, timeout=3000)
+        notify(f"ON — draw with two quick taps · off: {toggle_shortcut} "
+               "or 4 fingers", timeout=3000)
 
 
 def _reset_area():
@@ -61,6 +59,7 @@ def _reset_area():
         time.sleep(0.5)
     config = load_cfg()
     config["screen"] = {"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0}
+    config["fitAspect"] = False
     config["calibrated"] = False
     save_cfg(config)
 

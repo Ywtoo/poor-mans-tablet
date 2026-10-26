@@ -33,28 +33,43 @@ Ltd. — the name is about the idea, not the brand.*
 
 One hotkey switches the pad between normal touchpad and tablet. In tablet mode:
 
-| Gesture | Effect |
-|---|---|
-| 1 finger sliding | moves the pointer |
-| pad **left button** + finger | click-drag — move windows, select text; it does **not** draw |
-| **two quick taps**, holding the finger on the second | draws while the finger stays down |
-| held **Shift**, or **CapsLock** on | draws while held |
-| **1 finger still + the other tapping twice** | eraser mode on/off (persistent, with a notification) |
-| pad **right button** + finger | eraser while the button is held |
-| **2 fingers dragging together** | scroll |
-| **2 fingers spreading/pinching** | zoom |
-| **3 fingers: 1 parked in a pad corner + the other 2 spreading** | resizes the mapped area |
-| 3 fingers: corner anchor + the other 2 **sliding together** | moves the mapped area |
-| **quick 3-finger tap** | undo (Ctrl+Z in the focused app) |
-| **2 fingers on one side + a 3rd sweeping down/up** | turns the tablet on/off — works while it is OFF |
-| 4 fingers | turn off |
+| Preview | Gesture | Action / shortcut |
+|---|---|---|
+| <img src="docs/assets/gestures/animated/draw.gif" width="84" height="48" alt="A finger drawing a freehand stroke"> | **1 finger** + left button, drawing key, **CapsLock ON**, or **two taps** (hold the second) | Draw; the drawing key is configurable. |
+| <img src="docs/assets/gestures/animated/scroll-vertical.gif" width="84" height="48" alt="Two fingers sliding up and down"> | **2 fingers sliding vertically** | Vertical scroll. The gesture simulates the chosen key automatically; sensitivity has its own slider. |
+| <img src="docs/assets/gestures/animated/scroll-horizontal.gif" width="84" height="48" alt="Two fingers sliding sideways"> | **2 fingers sliding horizontally** | Horizontal scroll. The gesture simulates the chosen key automatically; sensitivity has its own slider. |
+| <img src="docs/assets/gestures/animated/zoom.gif" width="84" height="48" alt="Two fingers pinching and spreading"> | **2 fingers spreading / pinching** | Zoom; configurable modifier + wheel. |
+| <img src="docs/assets/gestures/animated/undo.gif" width="84" height="48" alt="A quick three-finger tap"> | **Quick 3-finger tap** | Undo; Ctrl+Z by default. |
+| <img src="docs/assets/gestures/animated/eraser.gif" width="84" height="48" alt="One hand stays still while the other taps twice"> | **1 finger still + the other tapping twice (×2)** | Send the configured eraser shortcut, or toggle right-button mode. |
+| <img src="docs/assets/gestures/animated/resize.gif" width="84" height="48" alt="An anchored finger at the touchpad corner while two fingers spread"> | **1 finger held at a touchpad corner + 2 spreading** | Resize the mapped area. |
+| <img src="docs/assets/gestures/animated/move.gif" width="84" height="48" alt="An anchored finger at the touchpad corner while two fingers slide"> | **1 finger held at a touchpad corner + 2 sliding together** | Move the mapped area. |
+| <img src="docs/assets/gestures/animated/power.gif" width="84" height="48" alt="Two fingers stay on either side while a third sweeps vertically"> | **2 fingers fixed on the same side + a third sweeping vertically** | Toggle on/off, including while OFF; Ctrl+Alt+Shift+T by default. |
+| <img src="docs/assets/gestures/animated/exit.gif" width="84" height="48" alt="Four fingers touching together"> | **4 fingers touching together** | Emergency stop: end the tablet session. |
+| <img src="docs/assets/gestures/animated/reset.gif" width="84" height="48" alt="Reset the mapped area to the full screen"> | **Reset button or keyboard shortcut** | Restore the full-screen area; Ctrl+Alt+Shift+R by default. |
 
-`Ctrl+Alt+Shift+T` toggles; `Ctrl+Alt+Shift+R` resets the area to full size. The
-area is sized and moved by the 3-finger gesture above, nothing else: there is no
+The pad's **right button** can also provide momentary eraser/right-button input
+while drawing, depending on the focused app.
+
+With **CapsLock on**, one finger starts drawing and owns that contact sequence.
+The same lock starts when you press the configured drawing key while exactly
+one finger is already on the pad. Extra contacts are ignored until that finger
+lifts; if any remain down, they must also lift before another gesture can start.
+Pressing the key with no fingers or more than one finger does not arm drawing.
+Two-tap drawing remains independent of this lock. While it is active, the
+four-finger emergency stop is ignored too; release the whole contact sequence
+before starting another gesture.
+
+The 4-finger gesture is handled inside the tablet session, so it cannot respond
+if that process stops processing input.
+
+`Ctrl+Alt+Shift+T` toggles; `Ctrl+Alt+Shift+R` resets the area to full size by
+default. Both shortcuts can be changed in settings. The area is sized and moved
+by the 3-finger gesture above, nothing else: there is no
 drag-a-rectangle picker. While the tablet is ON the physical pad stops
 responding, because the daemon holds it exclusively (`EVIOCGRAB`) so libinput
-cannot fight the gestures. A blue overlay shows the mapped area and where your
-finger is.
+cannot fight the gestures. The transparent overlay shows a subtle outline of
+the mapped area and every active contact in its minimap, with no text or tint
+over the app.
 
 ## How it works
 
@@ -93,6 +108,20 @@ one costs you.
 
 Then `poor-mans-tablet toggle`, or `Ctrl+Alt+Shift+T` once the user service is
 up (`systemctl --user status poor-mans-tablet`).
+
+The installer also adds **Poor Man's Tablet** to the applications menu and
+provides `poor-mans-tablet-config` to open the settings window. It shows the
+detected pad and screen resolution, previews every gesture, edits the keyboard
+bindings, resets the area to full screen, and toggles the tablet. CapsLock stays
+available for drawing but is not listed as an editable shortcut.
+
+The vertical and horizontal scroll rows each have an independent **sensitivity
+slider** and an optional key selector. CapsLock is shown beside the drawing key.
+The interface has a **Português / English** selector and remembers your choice.
+The initial navigation preset uses Photoshop-style wheel bindings: plain wheel
+for vertical scroll, **Ctrl + wheel** for horizontal scroll and **Alt + wheel**
+for zoom. The wheel axis sent to the app is selectable; **Photoshop defaults**
+restores these bindings without changing scroll sensitivity.
 
 ## Use
 
@@ -137,7 +166,8 @@ outside KDE, and any second physical touchpad.
 - **No pressure.** A touchpad senses fingers, so there is no pressure to send:
   apps that only draw with a pen must be set to draw with the pointer (Krita:
   draw with the arrow cursor; GIMP: paint on click).
-- **Zoom is Ctrl+wheel**, so it zooms wherever Ctrl+wheel zooms and nowhere else.
+- **Zoom sends the configured modifier + wheel** (Alt by default); match that
+  binding to the focused app in settings.
 - **The overlay needs an X connection** (X11 or XWayland). With no X server at all
   there is no area guide: the daemon stops trying after three exits and the tablet
   keeps working.
@@ -157,8 +187,8 @@ files.
   standard way to use evdev without root; understand what you are granting.
 - **Exclusive grab of the pad while ON** (`EVIOCGRAB`): nothing else, libinput
   included, sees the touchpad until the tablet is off.
-- **It sends keystrokes to the focused app** — Ctrl+Z for the undo tap and a held
-  Ctrl during pinch zoom. That is not a side effect, it is how scroll, zoom and
+- **It sends keystrokes to the focused app** — the configured shortcut for the
+  undo tap and a held zoom modifier during pinching. That is not a side effect, it is how scroll, zoom and
   undo work with your hands on the pad.
 - **It reads your own settings and state:** the system scroll direction, and
   `/sys/class/leds/input*::capslock/brightness` for CapsLock.

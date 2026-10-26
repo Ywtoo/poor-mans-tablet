@@ -1,5 +1,5 @@
 """Single/two-finger touch machine: pointer hover, drawing triggers (quick
-double-tap hold, Shift held, CapsLock), pad buttons as plain click-drag,
+double-tap hold, configured key pressed with one finger down, CapsLock), pad buttons as plain click-drag,
 momentary eraser (right button held) and the persistent eraser MODE toggled by
 "one finger still + the other taps twice quickly"."""
 import math
@@ -47,13 +47,21 @@ class Drawing:
     """Decides, from the live fingers, whether the tablet draws, erases or
     just moves the cursor, and tracks the eraser-toggle episode."""
 
-    def __init__(self, pointer):
+    def __init__(self, pointer, eraser_toggle=None):
         self.pointer = pointer
+        self.eraser_toggle = eraser_toggle
         self.button_state = ButtonState()
         self.eraser_mode = False
         self.last_tap = TapState()
         self.stroke = StrokeState()
         self.episode = EraserEpisode()
+        self.write_lock_contact_id = None
+        self.key_write_latched = False
+
+    def arm_key_write(self, contact_id):
+        """A configured draw-key press with one contact starts one stroke."""
+        self.write_lock_contact_id = contact_id
+        self.key_write_latched = True
 
     # -- inputs -----------------------------------------------------------
     def handle_button(self, code, value, ecodes):
@@ -114,11 +122,17 @@ class Drawing:
                 if episode.tap_count >= 2:
                     episode.tap_count = 0
                     episode.still_slot = None
-                    self.eraser_mode = not self.eraser_mode
-                    print(f"eraser mode: {'ON' if self.eraser_mode else 'OFF'} "
-                          "(still finger + two quick taps)", flush=True)
-                    notify("ERASER MODE — same gesture again to draw"
-                           if self.eraser_mode else "DRAW MODE")
+                    if self.eraser_toggle is not None:
+                        self.eraser_toggle()
+                        print("eraser shortcut sent (still finger + two quick taps)",
+                              flush=True)
+                        notify("Eraser shortcut sent to the focused app")
+                    else:
+                        self.eraser_mode = not self.eraser_mode
+                        print(f"eraser mode: {'ON' if self.eraser_mode else 'OFF'} "
+                              "(still finger + two quick taps)", flush=True)
+                        notify("ERASER MODE — same gesture again to draw"
+                               if self.eraser_mode else "DRAW MODE")
             for per_finger_state in (episode.first_touch, episode.movement,
                       episode.position, episode.still_anchor):
                 per_finger_state.pop(slot, None)
@@ -145,7 +159,7 @@ class Drawing:
 
     # -- frame dispatch -----------------------------------------------------
     def frame(self, finger_ids, finger_points, current_time, pad_x_range,
-              shift_held, movement_by_id=None):
+              movement_by_id=None):
         """Call for frames with 0, 1 or 2 fingers. Returns True if this frame
         belongs to the eraser-toggle episode (2-finger gestures like scroll
         should be suppressed)."""
@@ -195,8 +209,11 @@ class Drawing:
             # "Drawing trigger": explicit intent to paint rather than point.
             # A plain pad button press is NOT enough — that becomes a normal
             # click-drag so windows move and text selects as expected.
-            drawing_trigger = (caps_on() or shift_held
-                               or self.stroke.hold_locked)
+            capslock_active = caps_on()
+            if capslock_active:
+                self.write_lock_contact_id = contact_id
+            drawing_trigger = (capslock_active or self.stroke.hold_locked
+                               or self.key_write_latched)
             if drawing_trigger:
                 self.pointer.draw_frame(
                     finger_point[0], finger_point[1], True,
@@ -222,6 +239,8 @@ class Drawing:
                 self.last_tap.time = None
             self.stroke.active = False
             self.stroke.hold_locked = False
+        self.write_lock_contact_id = None
+        self.key_write_latched = False
         self.pointer.hide()
         return episode_active
 
@@ -230,5 +249,7 @@ class Drawing:
         self.pointer.hide()
         self.stroke.active = False
         self.stroke.hold_locked = False
+        self.write_lock_contact_id = None
+        self.key_write_latched = False
         self.last_tap.time = None
         self.reset_episode()

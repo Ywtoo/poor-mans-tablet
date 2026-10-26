@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="172" viewBox="0 0 300 172" role="img" aria-labelledby="title"><title id="title">Restaurar a área</title><defs>
+<linearGradient id="skin" x1="0" y1="0" x2="1" y2="1">
+ <stop stop-color="#ffdabd"/><stop offset="1" stop-color="#ef9d83"/>
+</linearGradient>
+<linearGradient id="pad" x2="0" y2="1"><stop stop-color="#1a2d48"/><stop offset="1" stop-color="#101d31"/></linearGradient>
+<marker id="arrow" viewBox="0 0 10 10" markerWidth="7" markerHeight="7" refX="8" refY="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#48adff" stroke-width="2" stroke-linejoin="round"/></marker>
+<marker id="small-arrow" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="8" refY="5" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#48adff" stroke-width="2" stroke-linejoin="round"/></marker>
+<g id="surface"><rect x="20" y="12" width="260" height="146" rx="18" fill="url(#pad)" stroke="#354f75" stroke-width="1.5"/><path d="M32 144h236m-118 0v13" fill="none" stroke="#354f75"/></g>
+</defs><g font-family="sans-serif"><rect x="44" y="24" width="212" height="117" rx="12" fill="url(#pad)" stroke="#4c6c98" stroke-width="2"/><path d="M126 142v13m-20 0h61" stroke="#4c6c98" stroke-width="3" stroke-linecap="round"/><rect x="75" y="46" width="98" height="65" rx="5" fill="#48adff" fill-opacity=".15" stroke="#48adff" stroke-width="2" stroke-dasharray="5 5"/><path d="M179 82H229" fill="none" stroke="#48adff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/><path d="M122 44V32" fill="none" stroke="#48adff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/></g></svg>

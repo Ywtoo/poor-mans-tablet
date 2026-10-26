@@ -9,7 +9,8 @@ from .desktop import import_display_env, notify
 from .devices import detect
 from .devices.events import drain
 from .devices.fingers import FingerTracker
-from .devices.keyboard import ALT_KEYS, CTRL_KEYS, SHIFT_KEYS, KeyboardMonitor
+from .devices.keyboard import KeyboardMonitor
+from .devices.shortcuts import parse_shortcut, shortcut_matches
 from .gestures.power_toggle import power_toggle_fires
 from .runtime import running_pid
 from .settings import APP_ID, load_cfg
@@ -32,11 +33,22 @@ KEYBOARD_STOP = threading.Event()
 
 
 def keyboard_watch_loop():
-    """Passively watch real keyboards for Ctrl+Alt+Shift+T / +R (no grab)."""
+    """Passively watch physical keyboards for configured global shortcuts."""
     from evdev import ecodes
 
-    keyboards = KeyboardMonitor((CTRL_KEYS, ALT_KEYS, SHIFT_KEYS),
-                                required_keys=(ecodes.KEY_T,))
+    config = load_cfg()
+    bindings = {}
+    for action, config_key, default in (
+            ("toggle", "toggleShortcut", "Ctrl+Alt+Shift+T"),
+            ("reset", "resetShortcut", "Ctrl+Alt+Shift+R")):
+        try:
+            bindings[action] = parse_shortcut(config.get(config_key, default), True)
+        except ValueError as error:
+            print(f"service: invalid {config_key}: {error}; using default", flush=True)
+            bindings[action] = parse_shortcut(default, True)
+    required_keys = set().union(*map(set, bindings.values()))
+    keyboards = KeyboardMonitor((), required_keys=required_keys)
+    trigger_codes = {action: chord[-1] for action, chord in bindings.items()}
     armed = True
     last_fire = 0.0
     try:
@@ -47,23 +59,22 @@ def keyboard_watch_loop():
                 continue
             ready_descriptors, _, _ = select.select(keyboards.file_descriptors, [], [], 5)
             for event in keyboards.events(ready_descriptors):
-                if (event.type != ecodes.EV_KEY
-                        or event.code not in (ecodes.KEY_T, ecodes.KEY_R)):
+                if event.type != ecodes.EV_KEY or event.code not in trigger_codes.values():
                     continue
                 held_keys = keyboards.held_keys
-                modifiers_held = (held_keys & CTRL_KEYS
-                                  and held_keys & ALT_KEYS
-                                  and held_keys & SHIFT_KEYS)
-                if event.value == 1 and modifiers_held and armed:
+                matching_actions = [action for action, chord in bindings.items()
+                                    if event.code == trigger_codes[action]
+                                    and shortcut_matches(held_keys, chord)]
+                if event.value == 1 and matching_actions and armed:
                     current_time = time.monotonic()
                     if current_time - last_fire > 0.5:
                         armed = False
                         last_fire = current_time
-                        if event.code == ecodes.KEY_R:
+                        if "reset" in matching_actions:
                             reselect()
-                        else:
+                        elif "toggle" in matching_actions:
                             toggle()
-                elif event.value == 0:
+                elif event.value == 0 and event.code in trigger_codes.values():
                     armed = True
     finally:
         keyboards.close()
@@ -121,9 +132,11 @@ def pad_gesture_watch_loop():
 
 
 def run_service():
-    import_display_env()
     threading.Thread(target=keyboard_watch_loop, daemon=True, name="kbd-watch").start()
     threading.Thread(target=pad_gesture_watch_loop, daemon=True, name="pad-gesture-watch").start()
+    # Input watchers do not need the graphical environment; let shortcuts work
+    # while systemd exports DISPLAY/WAYLAND_DISPLAY in the background.
+    import_display_env()
     try:
         import gi
         gi.require_version("GLib", "2.0")
@@ -152,8 +165,8 @@ def run_service():
 
         conn.register_object(DBUS_PATH, node.interfaces[0], handle, None, None)
         application.hold()
-        print("dbus Toggle ready; hotkey Ctrl+Alt+Shift+T via keyboard-watch",
-              flush=True)
+        toggle_shortcut = load_cfg().get("toggleShortcut", "Ctrl+Alt+Shift+T")
+        print(f"dbus Toggle ready; keyboard toggle: {toggle_shortcut}", flush=True)
 
     application.connect("startup", on_startup)
     application.connect("activate", lambda _application: None)

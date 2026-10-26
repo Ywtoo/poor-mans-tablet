@@ -5,7 +5,7 @@ user (systemd --user)
 │
 ├─ poor-mans-tablet run   (resident: poor-mans-tablet.service)
 │   ├─ keyboard_watch_loop: reads the keyboards through evdev (no grab)
-│   │     Ctrl+Alt+Shift+T = toggle · Ctrl+Alt+Shift+R = restart with a reset area
+│   │     configurable keyboard chords = toggle / reset area
 │   ├─ pad_gesture_watch_loop: while OFF, 2 fingers on a side + vertical sweep = on
 │   ├─ D-Bus io.github.ywtoo.PoorMansTablet /Toggle /Status (for a system shortcut)
 │   └─ toggle(): kills or starts `... serve` (through sg input until the group is active)
@@ -15,23 +15,25 @@ user (systemd --user)
 │   │     keyboards and its own virtual nodes); config deviceName is an override only
 │   ├─ EVIOCGRAB on /dev/input/eventN of the pad (the physical touchpad freezes)
 │   ├─ loop select([pad, keyboards...], 1 s) → TouchFrame → GestureCoordinator
+│   │    draw-key press + exactly 1 contact, or CapsLock + 1 contact → that contact
+│   │       owns the sequence; extra contacts are discarded until all fingers lift
 │   │    0-2 fingers → Drawing.frame (+ Scroll.frame when exactly 2 and not inside an
 │   │                 eraser episode) · ResizeMoveArea.frame · Undo.on_finger_count
 │   │    3 fingers   → Drawing.on_three_fingers, Scroll.reset, Undo, PowerToggle
 │   │                 (fires | pending → ResizeMoveArea.hold | otherwise frame)
-│   │    4+ fingers  → turn off (emergency exit)
+│   │    4+ fingers  → turn off (emergency exit), unless a one-finger write lock owns input
 │   ├─ uinput pointer "PoorMans-Tablet-Virtual": ABS_X/Y (0..32767, resolution 160)
 │   │     + BTN_LEFT/RIGHT/MIDDLE. Draw = move with BTN_LEFT held; momentary erase =
 │   │     move with BTN_RIGHT. No BTN_TOOL_PEN/RUBBER/MOUSE, no ABS_PRESSURE/DISTANCE.
 │   ├─ uinput wheel "PoorMans-Tablet-Scroll": REL_WHEEL/REL_HWHEEL (+_HI_RES, 120/detent)
-│   ├─ uinput keyboard "PoorMans-Tablet-Keys": KEY_LEFTCTRL + KEY_Z (Ctrl+Z, Ctrl+wheel)
-│   └─ writes RUN_DIR/calib.json ({mode, screen, live}) for the overlay
+│   ├─ uinput keyboard "PoorMans-Tablet-Keys": configured shortcuts and wheel modifiers
+│   └─ writes RUN_DIR/calib.json ({mode, screen, contacts}) for the overlay
 │
 └─ calib_overlay.py  (child of serve, needs an X connection: X11 or XWayland)
     └─ GTK3 + GdkX11 + Xlib (shape extension) — undecorated window kept on top,
        click-through through an EMPTY GTK input region and X11 input shape;
        polls calib.json → border of the
-       active area, minimap and live dot; exits by itself when the state file has
+       active area and all live contact dots in the minimap; exits by itself when the state file has
        been gone for 0.6 s. The area is adjusted with the 3-finger gesture;
        the overlay only displays it and never captures input.
        AreaOverlay restarts it after a crash and gives up after 3 exits,
@@ -74,6 +76,7 @@ contains process entry points, configuration and desktop integration.
 - `tt/devices/detect.py` — finds the touchpad from its capabilities (with `deviceName` as
   an override), its axis ranges, screen size, session type
 - `tt/devices/keyboard.py` — shared keyboard discovery, per-device held keys and CapsLock LED
+- `tt/devices/shortcuts.py` — readable shortcut strings parsed into evdev key codes
 - `tt/devices/events.py` — drain pending evdev events
 - `tt/devices/fingers.py` — protocol B parser producing stable contact IDs and immutable
   `TouchFrame`s with positions, per-frame movement and contact begin/end state
@@ -82,21 +85,23 @@ contains process entry points, configuration and desktop integration.
   like a click
 - `tt/devices/wheel_keys.py` — the wheel uinput (scroll + pinch zoom) and the keyboard
   uinput (Ctrl+Z), plus reading the system scroll direction
-- `tt/gestures/router.py` — `GestureCoordinator`: priority between drawing, eraser, scroll, undo, power and area gestures
-- `tt/gestures/draw.py` — tap/stroke/buttons/eraser mode (1–2 fingers)
+- `tt/gestures/router.py` — `GestureCoordinator`: contact ownership and priority between drawing, eraser, scroll, undo, power and area gestures
+- `tt/gestures/draw.py` — tap/stroke/buttons/eraser mode and the one-finger drawing-key latch (1–2 fingers)
 - `tt/gestures/scroll.py` — 2-finger scroll **and** pinch zoom
 - `tt/gestures/resize_area.py` — resize/move the area: corner anchor + 2 movers
 - `tt/gestures/undo.py` — quick 3-finger tap = Ctrl+Z
 - `tt/gestures/power_toggle.py` — side band + vertical sweep = on/off
 - `tt/ui/overlay.py` — the overlay process (spawn, restart policy)
-- `tt/ui/overlay_drawing.py` — drawing functions for the area border, help and minimap;
+- `tt/ui/overlay_drawing.py` — drawing functions for the area border and minimap;
   no GTK window lifecycle or shared window state
 
 ## Layout
 
 ```
 src/poor-mans-tablet              thin launcher (finds the tt/ package, calls tt.cli.main)
-src/calib_overlay.py              GTK3/X11 overlay (the blue area guide)
+src/poor-mans-tablet-config       settings app launcher
+src/config_app.py                 GTK3 settings window and gesture guide
+src/calib_overlay.py              GTK3/X11 overlay (the mapped-area outline)
 src/tt/                           the package above
 tests/test_gesture_router.py      priority between competing gestures
 tests/test_keyboard_monitor.py    keyboard discovery, modifiers and disconnection
@@ -118,9 +123,10 @@ media/                            the demo clips (see media/README.md)
 - **The daemon side** is `python3` + `evdev` (reads the pad and the keyboards) +
   `uinput` (creates the three virtual devices) + a `select()` loop that dispatches finger
   frames to the gesture modules. No asyncio, no GUI toolkit on this side.
-- **The only GUI** is the blue area guide: a GTK3/X11 click-through window
+- **The overlay GUI** is a GTK3/X11 click-through window
   (`src/calib_overlay.py`, using the SHAPE extension). It is an on-screen guide, not an
-  app UI.
+  app UI. `poor-mans-tablet-config` opens the separate settings window and is also
+  installed in the applications menu.
 - **Everything else is system plumbing**: `systemd --user` (the resident service),
   `notify-send` (libnotify), `sg`/shadow-utils (the permission bridge until a new login),
   D-Bus/Gio (the `Toggle`/`Status` interface).

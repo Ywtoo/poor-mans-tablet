@@ -45,7 +45,9 @@ class KeyboardMonitor:
                 continue
             try:
                 keys = set(device.capabilities().get(ecodes.EV_KEY, []))
-                accepted = ("virtual" not in device.name.lower()
+                name = device.name.lower()
+                accepted = ("virtual" not in name
+                            and not name.startswith("poormans-tablet-")
                             and self.required_keys <= keys
                             and all(keys & group for group in self.required_groups))
             except OSError:

@@ -2,7 +2,6 @@
 import subprocess
 import sys
 
-from ..desktop import refresh_display_env
 from ..settings import OVERLAY, RUN_DIR
 
 
@@ -23,7 +22,6 @@ class AreaOverlay:
                 or not OVERLAY.exists()):
             return
         try:
-            refresh_display_env()
             with open(RUN_DIR / "overlay.log", "ab") as log:
                 self.proc = subprocess.Popen(
                     [sys.executable, str(OVERLAY)],

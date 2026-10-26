@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Open the installed GTK settings app."""
+from pathlib import Path
+import os
+import runpy
+import subprocess
+import sys
+import traceback
+
+for app in (Path(__file__).resolve().with_name("config_app.py"),
+            Path.home() / ".local/lib/poor-mans-tablet/config_app.py"):
+    if app.is_file():
+        try:
+            runpy.run_path(str(app), run_name="__main__")
+        except Exception:
+            detail = traceback.format_exc()
+            print(detail, file=sys.stderr)
+            runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/tmp/ts-{os.getuid()}"))
+            log = runtime / "poor-mans-tablet/config.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(detail)
+            try:
+                from tt.settings import load_cfg
+                from tt.ui.i18n import resolve_language, translate
+                language = resolve_language(load_cfg().get("language", "auto"))
+                notification = translate("Não foi possível abrir as configurações. Detalhes: {log}", language).format(log=log)
+                subprocess.run(["notify-send", "Poor Man's Tablet",
+                                notification],
+                               check=False, timeout=3)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            raise SystemExit(1)
+        break
+else:
+    print("Poor Man's Tablet config app is missing; run install.sh first.",
+          file=sys.stderr)
+    raise SystemExit(1)

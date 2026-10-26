@@ -16,6 +16,9 @@ class GesturePriority(unittest.TestCase):
     def setUp(self):
         self.drawing = Mock()
         self.drawing.frame.return_value = False
+        self.drawing.write_lock_contact_id = None
+        self.drawing.arm_key_write.side_effect = lambda contact_id: setattr(
+            self.drawing, "write_lock_contact_id", contact_id)
         self.scroll = Mock()
         self.resize = Mock()
         self.undo = Mock()
@@ -34,11 +37,19 @@ class GesturePriority(unittest.TestCase):
         self.scroll.frame.assert_not_called()
         self.scroll.reset.assert_called_once_with()
 
-    def test_shift_is_forwarded_to_drawing(self):
-        finger_points = [(500, 500)]
-        self.router.frame([0], finger_points, 1.1, shift_held=True)
-        self.drawing.frame.assert_called_once_with(
-            [0], finger_points, 1.1, 1000, True, None)
+    def test_configured_key_arms_only_with_exactly_one_contact(self):
+        self.assertFalse(self.router.arm_key_write([]))
+        self.assertFalse(self.router.arm_key_write([4, 5]))
+        self.assertTrue(self.router.arm_key_write([4]))
+        self.drawing.arm_key_write.assert_called_once_with(4)
+        self.assertEqual(self.router.write_lock_contact_id, 4)
+
+    def test_scroll_keys_are_released_before_resuming_a_single_finger_stroke(self):
+        events = []
+        self.scroll.reset.side_effect = lambda: events.append("release-scroll")
+        self.drawing.frame.side_effect = lambda *args: events.append("draw") or False
+        self.router.frame([0], [(500, 500)], 1.1)
+        self.assertEqual(events, ["release-scroll", "draw"])
 
     def test_a_possible_undo_blocks_area_adjustment(self):
         self.undo.is_pending.return_value = True
@@ -71,3 +82,23 @@ class GesturePriority(unittest.TestCase):
         self.assertTrue(self.router.frame([0, 1, 2, 3], [(500, 500)] * 4, 1.1))
         self.drawing.frame.assert_not_called()
         self.scroll.frame.assert_not_called()
+
+    def test_explicit_drawing_lock_ignores_extra_fingers_and_emergency_chord(self):
+        self.drawing.write_lock_contact_id = 8
+        points = [(100, 100), (200, 200), (300, 300), (400, 400)]
+        self.assertFalse(self.router.frame([8, 9, 10, 11], points, 1.1))
+        self.drawing.frame.assert_called_once_with(
+            [8], [points[0]], 1.1, 1000, None)
+        self.scroll.frame.assert_not_called()
+        self.resize.frame.assert_not_called()
+
+    def test_fingers_remaining_after_owner_lifts_are_discarded_until_all_up(self):
+        self.drawing.write_lock_contact_id = 8
+        # Four leftover contacts cannot trigger emergency stop in this episode.
+        self.assertFalse(self.router.frame([9, 10, 11, 12], [(0, 0)] * 4, 1.1))
+        self.drawing.write_lock_contact_id = None
+        self.assertTrue(self.router.write_lock_draining)
+        self.assertFalse(self.router.frame([9, 10], [(0, 0)] * 2, 1.2))
+        self.assertFalse(self.router.frame([], [], 1.3))
+        self.assertFalse(self.router.write_lock_draining)
+        self.assertTrue(self.router.frame([9, 10, 11, 12], [(0, 0)] * 4, 1.4))

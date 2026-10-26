@@ -65,12 +65,12 @@ class TouchMachine(unittest.TestCase):
         draw.caps_on = self._saved_caps
         draw.notify = self._saved_notify
 
-    def replay(self, timeline, buttons=None, shift=False):
+    def replay(self, timeline, buttons=None):
         buttons = buttons or {}
         for index, (now, finger_points) in enumerate(timeline):
             for code, value in buttons.get(index, ()):
                 self.drawing.handle_button(code, value, ecodes)
-            self.drawing.frame(list(range(len(finger_points))), finger_points, now, PAD_X, shift)
+            self.drawing.frame(list(range(len(finger_points))), finger_points, now, PAD_X)
         return self.tablet
 
 
@@ -129,6 +129,23 @@ class DrawingTriggers(TouchMachine):
         self.assertEqual([d[3] for d in draws], [True] * 3)
         self.assertEqual(draws[0][1:3], (1210, 905))
         self.assertEqual(tablet.calls[-1], ("hide",))
+        self.assertIsNone(self.drawing.write_lock_contact_id,
+                          "double-tap drawing does not start palm protection")
+
+    def test_armed_shift_stroke_continues_until_its_finger_lifts(self):
+        self.drawing.arm_key_write(17)
+        self.drawing.frame([17], [(1200, 900)], 0.0, PAD_X)
+        self.assertEqual(len(self.tablet.draws()), 1)
+        self.assertEqual(self.drawing.write_lock_contact_id, 17)
+
+        self.drawing.frame([17], [(1300, 950)], 0.1, PAD_X)
+        self.assertEqual(len(self.tablet.draws()), 2,
+                         "the Shift press arms this stroke through finger lift")
+        self.assertEqual(self.drawing.write_lock_contact_id, 17,
+                         "extra contacts remain ignored until the owner lifts")
+
+        self.drawing.frame([], [], 0.2, PAD_X)
+        self.assertIsNone(self.drawing.write_lock_contact_id)
 
     def test_a_slow_second_tap_is_not_a_double_tap(self):
         """The 2nd touch only locks the stroke if it lands within 0.35 s."""
@@ -145,22 +162,24 @@ class DrawingTriggers(TouchMachine):
                            (0.35, [(2700, 1850)])])
         self.assertEqual(tablet.draws(), [])
 
-    def test_shift_turns_every_frame_into_a_stroke(self):
-        tablet = self.replay([(0.0, [(1000, 1000)]), (0.05, [(1100, 1050)])],
-                          shift=True)
+    def test_shift_press_arms_the_stroke_for_its_single_contact(self):
+        self.drawing.arm_key_write(0)
+        tablet = self.replay([(0.0, [(1000, 1000)]), (0.05, [(1100, 1050)])])
         self.assertEqual([d[3] for d in tablet.draws()], [True, True])
 
     def test_caps_lock_does_the_same_without_any_key_being_held(self):
         self.caps = True
         tablet = self.replay([(0.0, [(1000, 1000)])])
         self.assertEqual([d[3] for d in tablet.draws()], [True])
+        self.assertEqual(self.drawing.write_lock_contact_id, 0)
 
 
 class Erasing(TouchMachine):
     def test_right_button_while_drawing_is_the_momentary_eraser(self):
+        self.drawing.arm_key_write(0)
         tablet = self.replay(
             [(0.0, [(1000, 1000)]), (0.05, [(1100, 1050)])],
-            buttons={0: [(ecodes.BTN_RIGHT, 1)]}, shift=True)
+            buttons={0: [(ecodes.BTN_RIGHT, 1)]})
         self.assertEqual([d[4] for d in tablet.draws()], [True, True])
         self.assertEqual([d[3] for d in tablet.draws()], [True, True])
 
@@ -220,7 +239,7 @@ class EpisodesAreClosed(TouchMachine):
         self.replay([(0.0, [(500, 1000)]),
                   (0.40, [(500, 1000), (1500, 1000)])])
         active = self.drawing.frame([0, 1], [(500, 1000), (1510, 1000)],
-                                    0.4125, PAD_X, False)
+                                    0.4125, PAD_X)
         self.assertTrue(active)
 
     def test_three_fingers_down_clear_the_stroke_bookkeeping(self):
