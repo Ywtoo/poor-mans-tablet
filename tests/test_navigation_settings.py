@@ -29,6 +29,20 @@ class NavigationPreferences(unittest.TestCase):
         self.assertEqual(config["scrollHorizontalWheel"], "horizontal")
         self.assertEqual(config["zoomModifier"], "Ctrl")
 
+    def test_wheel_slots_are_unlimited_and_sanitized(self):
+        config = self.load({"wheelSlots": [{"label": "Borracha", "shortcut": "E"}]})
+        self.assertEqual(config["wheelSlots"],
+                         [{"label": "Borracha", "shortcut": "E"}])
+        many = [{"label": f"Slot {index}", "shortcut": f"F{index}"}
+                for index in range(40)]
+        self.assertEqual(
+            [slot["shortcut"] for slot in self.load({"wheelSlots": many})["wheelSlots"]],
+            [f"F{index}" for index in range(40)])
+        self.assertEqual(self.load({"wheelSlots": "nope"})["wheelSlots"], [])
+        self.assertEqual(
+            self.load({"wheelSlots": [{"label": 7, "shortcut": None}, "x"]})["wheelSlots"],
+            [{"label": "", "shortcut": ""}])
+
     def test_explicit_output_and_sensitivity_are_preserved(self):
         config = self.load({"scrollHorizontalModifier": "Alt",
                             "scrollHorizontalWheel": "vertical",

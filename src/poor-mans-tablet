@@ -19,8 +19,9 @@ after the one thing it is:
     wheel_keys   the uinput wheel (scroll + pinch zoom) + keyboard (Ctrl+Z)
   gestures/    one module per decision
     router       GestureCoordinator: priority between competing gestures
+    wheel        ShortcutWheel: corner-hold radial menu, configured keys only
     draw scroll resize_area undo power_toggle
-  ui/          area-guide process supervision and drawing functions
+  ui/          settings vocabulary, area-guide supervision and drawing functions
 
 Commands: run | serve | toggle | reselect | version
 Config: ~/.config/poor-mans-tablet.json

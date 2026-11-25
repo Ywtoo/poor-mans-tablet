@@ -36,12 +36,12 @@ Um atalho troca o pad entre touchpad normal e mesa. No modo mesa:
 
 | Prévia | Gesto | Ação / atalho |
 |---|---|---|
-| <img src="docs/assets/gestures/animated/draw.gif" width="84" height="48" alt="Um dedo desenhando um traço livre"> | **1 dedo** + botão esquerdo, tecla de desenho, **CapsLock ON** ou **2 toques** (segurando o segundo) | Desenhar; a tecla é configurável. |
+| <img src="docs/assets/gestures/animated/draw.gif" width="84" height="48" alt="Um dedo desenhando um traço livre"> | **1 dedo** + tecla de desenho, **CapsLock ON** ou **2 toques** (segurando o segundo) | Desenhar; a tecla é configurável. O botão esquerdo continua sendo um clique-arraste normal. |
 | <img src="docs/assets/gestures/animated/scroll-vertical.gif" width="84" height="48" alt="Dois dedos deslizando para cima e para baixo"> | **2 dedos deslizando na vertical** | Rolagem vertical. O gesto simula a tecla escolhida automaticamente; a sensibilidade tem seu próprio slider. |
 | <img src="docs/assets/gestures/animated/scroll-horizontal.gif" width="84" height="48" alt="Dois dedos deslizando para os lados"> | **2 dedos deslizando na horizontal** | Rolagem horizontal. O gesto simula a tecla escolhida automaticamente; a sensibilidade tem seu próprio slider. |
 | <img src="docs/assets/gestures/animated/zoom.gif" width="84" height="48" alt="Dois dedos aproximando e afastando"> | **2 dedos afastando / juntando** | Zoom; modificador + roda configuráveis. |
 | <img src="docs/assets/gestures/animated/undo.gif" width="84" height="48" alt="Toque rápido com três dedos"> | **Toque rápido com 3 dedos** | Desfazer; Ctrl+Z por padrão. |
-| <img src="docs/assets/gestures/animated/eraser.gif" width="84" height="48" alt="Uma mão parada e a outra dando dois toques"> | **1 dedo parado + o outro dando 2 toques rápidos (×2)** | Envia o atalho de borracha configurado ou alterna o modo botão direito. |
+| — | **1 dedo parado no canto + outro dedo no centro** | Roda de atalhos: deslize o dedo do centro até um setor e levante-o para enviar a tecla dele. Levantar o dedo do canto primeiro cancela. Só teclas — a roda nunca rola. Adicione quantos itens quiser nas configurações: os setores se dividem sozinhos. |
 | <img src="docs/assets/gestures/animated/resize.gif" width="84" height="48" alt="Dedo fixo no canto do touchpad enquanto dois dedos afastam"> | **1 dedo fixo no canto do touchpad + 2 afastando** | Redimensionar a área mapeada. |
 | <img src="docs/assets/gestures/animated/move.gif" width="84" height="48" alt="Dedo fixo no canto do touchpad enquanto dois dedos deslizam"> | **1 dedo fixo no canto do touchpad + 2 deslizando juntos** | Mover a área mapeada. |
 | <img src="docs/assets/gestures/animated/power.gif" width="84" height="48" alt="Dois dedos fixos em uma lateral e um terceiro deslizando"> | **2 dedos fixos na mesma lateral + o terceiro deslizando na vertical** | Ligar/desligar, inclusive com a mesa desligada; Ctrl+Alt+Shift+T por padrão. |
@@ -51,14 +51,16 @@ Um atalho troca o pad entre touchpad normal e mesa. No modo mesa:
 O **botão direito do pad** também permite o uso momentâneo da borracha/botão
 direito durante o desenho, conforme o aplicativo em foco.
 
-Com o **CapsLock ativo**, um dedo inicia o desenho e fica como dono da sequência.
-O mesmo acontece ao pressionar a tecla de desenho configurada enquanto há
-exatamente um dedo no touchpad. Os contatos extras são ignorados até esse dedo
-levantar; se outros ainda estiverem apoiados, também precisam sair antes de um
-novo gesto começar. Pressionar a tecla sem dedos ou com mais de um dedo não arma
-a escrita. O gesto de dois toques continua independente dessa trava. Enquanto
-ela estiver ativa, o desligamento de emergência também é ignorado; solte toda a
-sequência de contatos antes de iniciar outro gesto.
+Durante um traço, o dedo que iniciou a escrita é acompanhado e os contatos extras
+são ignorados para evitar que a palma inicie rolagem ou zoom. Isso também vale
+para o desenho iniciado por dois toques. Com CapsLock ou toque duplo, os outros
+contatos voltam a ser reconhecidos assim que o dedo que desenha levanta.
+
+Com o **CapsLock ativo**, um dedo desenha até levantar; o CapsLock continua ligado
+até ser desativado. A tecla de desenho configurada (Shift por padrão) é
+momentânea: segure-a com um dedo no touchpad para desenhar e solte-a para voltar
+a mover o ponteiro, mesmo que o dedo continue apoiado. Depois de um traço com
+Shift, os contatos continuam ignorados até todos os dedos levantarem.
 
 O gesto de 4 dedos é tratado dentro da sessão da mesa; ele não consegue responder
 se esse processo parar de ler as entradas.
@@ -117,6 +119,11 @@ comando `poor-mans-tablet-config`. A janela mostra os gestos, o touchpad e a
 resolução detectados; permite editar as teclas e combinações, inverter os eixos,
 ligar/desligar e resetar a área para a tela toda. O CapsLock segue como opção de
 desenho contínuo, sem aparecer na lista editável.
+
+As configurações ficam em três abas — **Gestos e atalhos**, **Roda de atalhos** e
+**Tela e dispositivo** — para a lista de gestos não se misturar com os itens da
+roda. O botão de ligar/desligar e o seletor de idioma ficam no topo, e **Salvar e
+aplicar atalhos** ocupa a barra de baixo em todas as abas.
 
 As linhas de rolagem vertical e horizontal têm **sliders de sensibilidade**
 independentes e seletores de tecla opcional. CapsLock aparece junto das alternativas

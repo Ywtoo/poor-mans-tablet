@@ -15,10 +15,13 @@ user (systemd --user)
 │   │     keyboards and its own virtual nodes); config deviceName is an override only
 │   ├─ EVIOCGRAB on /dev/input/eventN of the pad (the physical touchpad freezes)
 │   ├─ loop select([pad, keyboards...], 1 s) → TouchFrame → GestureCoordinator
-│   │    draw-key press + exactly 1 contact, or CapsLock + 1 contact → that contact
-│   │       owns the sequence; extra contacts are discarded until all fingers lift
-│   │    0-2 fingers → Drawing.frame (+ Scroll.frame when exactly 2 and not inside an
-│   │                 eraser episode) · ResizeMoveArea.frame · Undo.on_finger_count
+│   │    drawing owner (key, CapsLock or double-tap hold) → keep tracking its ID
+│   │       and ignore extra contacts during the stroke; the momentary drawing key
+│   │       also drains remaining contacts after its owner lifts
+│   │    0-2 fingers → ShortcutWheel.frame first (two contacts: a still corner anchor
+│   │                 plus a centre finger; keys only) · Drawing.frame
+│   │                 (+ Scroll.frame when exactly 2) ·
+│   │                 ResizeMoveArea.frame · Undo.on_finger_count
 │   │    3 fingers   → Drawing.on_three_fingers, Scroll.reset, Undo, PowerToggle
 │   │                 (fires | pending → ResizeMoveArea.hold | otherwise frame)
 │   │    4+ fingers  → turn off (emergency exit), unless a one-finger write lock owns input
@@ -27,13 +30,14 @@ user (systemd --user)
 │   │     move with BTN_RIGHT. No BTN_TOOL_PEN/RUBBER/MOUSE, no ABS_PRESSURE/DISTANCE.
 │   ├─ uinput wheel "PoorMans-Tablet-Scroll": REL_WHEEL/REL_HWHEEL (+_HI_RES, 120/detent)
 │   ├─ uinput keyboard "PoorMans-Tablet-Keys": configured shortcuts and wheel modifiers
-│   └─ writes RUN_DIR/calib.json ({mode, screen, contacts}) for the overlay
+│   └─ writes RUN_DIR/calib.json ({mode, screen, contacts, wheel}) for the overlay
 │
 └─ calib_overlay.py  (child of serve, needs an X connection: X11 or XWayland)
     └─ GTK3 + GdkX11 + Xlib (shape extension) — undecorated window kept on top,
        click-through through an EMPTY GTK input region and X11 input shape;
        polls calib.json → border of the
-       active area and all live contact dots in the minimap; exits by itself when the state file has
+       active area, all live contact dots in the minimap and the shortcut wheel while it is open;
+       exits by itself when the state file has
        been gone for 0.6 s. The area is adjusted with the 3-finger gesture;
        the overlay only displays it and never captures input.
        AreaOverlay restarts it after a crash and gives up after 3 exits,
@@ -55,8 +59,10 @@ fingers, not a stylus, so `ABS_PRESSURE` would be a number nobody types.
 Gesture classification: pinch and scroll are the same two fingers, so there is no state
 machine — every frame is re-decided from short decaying windows. Signed net spread
 dominating → zoom; centroid movement dominating → scroll. The decision runs on a low-pass
-copy of the signals (wobble cancels because the spread window is signed), while the scroll
-output keeps the raw finger deltas, so the tuned scroll travel never shifts by accident.
+copy of the signals (wobble cancels because the spread window is signed), while the raw
+centroid movement drives the scroll output, so tuning the decision never changes the
+travel. Fast-flick acceleration is capped to
+reduce sudden jumps in the emitted wheel events.
 
 ## Modules
 
@@ -85,12 +91,14 @@ contains process entry points, configuration and desktop integration.
   like a click
 - `tt/devices/wheel_keys.py` — the wheel uinput (scroll + pinch zoom) and the keyboard
   uinput (Ctrl+Z), plus reading the system scroll direction
-- `tt/gestures/router.py` — `GestureCoordinator`: contact ownership and priority between drawing, eraser, scroll, undo, power and area gestures
-- `tt/gestures/draw.py` — tap/stroke/buttons/eraser mode and the one-finger drawing-key latch (1–2 fingers)
+- `tt/gestures/router.py` — `GestureCoordinator`: contact ownership and priority between drawing, the wheel, scroll, undo, power and area gestures
+- `tt/gestures/wheel.py` — `ShortcutWheel`: the corner-anchor radial menu; it presses configured keys and never scrolls. It has as many sectors as configured items (one per list entry), and every threshold is a fraction of the pad's abs ranges. The identification window owns no frame but silences zoom and scroll for that pair, because a selector drifting near the centre otherwise reads as a pinch; once opened, or once a pair is refused, the choice holds until every finger lifts
+- `tt/gestures/draw.py` — pointer/drawing stroke triggers, contact ownership and buttons; the right button is the momentary eraser
 - `tt/gestures/scroll.py` — 2-finger scroll **and** pinch zoom
 - `tt/gestures/resize_area.py` — resize/move the area: corner anchor + 2 movers
 - `tt/gestures/undo.py` — quick 3-finger tap = Ctrl+Z
 - `tt/gestures/power_toggle.py` — side band + vertical sweep = on/off
+- `tt/ui/bindings.py` — the settings vocabulary: default bindings, gesture rows and readable key names
 - `tt/ui/overlay.py` — the overlay process (spawn, restart policy)
 - `tt/ui/overlay_drawing.py` — drawing functions for the area border and minimap;
   no GTK window lifecycle or shared window state
@@ -104,9 +112,10 @@ src/config_app.py                 GTK3 settings window and gesture guide
 src/calib_overlay.py              GTK3/X11 overlay (the mapped-area outline)
 src/tt/                           the package above
 tests/test_gesture_router.py      priority between competing gestures
+tests/test_gesture_wheel.py       the corner-anchor shortcut wheel
 tests/test_keyboard_monitor.py    keyboard discovery, modifiers and disconnection
 tests/test_gestures_scroll.py     2-finger scroll and pinch zoom
-tests/test_gestures_draw.py       1-2 finger decisions: point / click / draw / erase
+tests/test_gestures_draw.py       1-2 finger decisions: point / click / draw
 tests/test_gestures_three_finger.py  area resize+move, undo tap, power toggle
 tests/test_devices_and_overlay.py mapping, button sequence, MT parser, pad detection, guide
 tests/test_overlay_input.py       opt-in GTK/X11 click-through regression test

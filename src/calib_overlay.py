@@ -15,7 +15,8 @@ import cairo
 
 from tt.desktop import refresh_display_env
 from tt.settings import CALIB_FILE
-from tt.ui.overlay_drawing import draw_area_border, draw_minimap
+from tt.ui.overlay_drawing import (draw_area_border, draw_minimap,
+                                  draw_shortcut_wheel)
 
 refresh_display_env()
 # GDK picks the backend when the lib is dlopen'd — must be set before `import gi`
@@ -117,6 +118,8 @@ def on_draw(_widget, drawing_context):
     drawing_context.set_operator(cairo.OPERATOR_OVER)
     draw_area_border(drawing_context, screen_area, screen_width, screen_height)
     draw_minimap(drawing_context, screen_area, live_positions, screen_width, screen_height)
+    draw_shortcut_wheel(drawing_context, overlay_state.get("wheel"),
+                        screen_width, screen_height)
 
 
 def on_realize(_widget):

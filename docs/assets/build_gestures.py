@@ -101,15 +101,26 @@ def art(key, phase=None):
         return tap_hand(3, phase)
     if key == 'exit':
         return tap_hand(4, phase)
-    if key == 'eraser':
-        return anchor + group(tap_hand(1, phase, twice=True), 'translate(120 12) scale(.74)') + '<text x="237" y="40" fill="#9bceff" font-size="19" font-weight="bold">×2</text>'
+    if key == 'wheel':
+        # Two hands on the pad, like the other gesture cards: one parked in the
+        # corner (the anchor) and one in the middle, moving over the ring.
+        wheel_pad = '<rect x="58" y="35" width="226" height="128" rx="8" fill="url(#pad)" stroke="#354f75" stroke-width="1.5"/>'
+        wheel_ring = ('<circle cx="171" cy="99" r="46" fill="#48adff" fill-opacity=".07" '
+                      'stroke="#48adff" stroke-width="1.6" stroke-dasharray="5 6"/>'
+                      '<path d="M171 53v-11M217 99h11M171 145v11M125 99h-11" stroke="#48adff" '
+                      'stroke-width="1.6" stroke-linecap="round" opacity=".55"/>')
+        wheel_anchor = group(hand(1, anchored=True), 'translate(12 12) scale(.7)')
+        # Put the moving fingertip in the middle of the wheel, with the palm
+        # below it and fully inside the touchpad illustration.
+        wheel_mover = group(hand(1), f'translate({112+movement*.55:.2f} {76+movement*.3:.2f}) scale(.52)')
+        return wheel_pad + wheel_ring + wheel_anchor + wheel_mover
     if key == 'resize':
         corner_pad = '<rect x="58" y="35" width="226" height="128" rx="8" fill="url(#pad)" stroke="#354f75" stroke-width="1.5"/><path d="M58 60V35H83" fill="none" stroke="#f4bc70" stroke-width="3"/>'
-        corner_anchor = group(hand(1, anchored=True), 'translate(137.1 3.5) scale(-.7 .7)')
+        corner_anchor = group(hand(1, anchored=True), 'translate(12 12) scale(.7)')
         return corner_pad + corner_anchor + group(zoom_hand(phase), 'translate(120 16) scale(.72)')
     if key == 'move':
         corner_pad = '<rect x="58" y="35" width="226" height="128" rx="8" fill="url(#pad)" stroke="#354f75" stroke-width="1.5"/><path d="M58 60V35H83" fill="none" stroke="#f4bc70" stroke-width="3"/>'
-        corner_anchor = group(hand(1, anchored=True), 'translate(137.1 3.5) scale(-.7 .7)')
+        corner_anchor = group(hand(1, anchored=True), 'translate(12 12) scale(.7)')
         return corner_pad + corner_anchor + group(hand(2), f'translate({120+movement*.5:.2f} 16) scale(.72)') + line('M187 24H250', both=True)
     if key == 'power':
         fixed = group(hand(2, anchored=True), 'translate(120 -20) rotate(90) scale(.75)')
@@ -117,8 +128,11 @@ def art(key, phase=None):
         sweeping = group(hand(1), f'translate(124 {14+sweep:.2f}) scale(.74)')
         scene = fixed + sweeping + line('M271 44V125', both=True)
         if phase is None:
-            return group(scene, 'translate(0 32) scale(.49)') + group(scene, 'translate(300 32) scale(-.49 .49)')
-        return group(scene, 'translate(300 0) scale(-1 1)') if phase >= .5 else scene
+            pads = ('<rect x="2" y="34" width="144" height="112" rx="8" fill="url(#pad)" stroke="#354f75" stroke-width="1.5"/>'
+                    '<rect x="154" y="34" width="144" height="112" rx="8" fill="url(#pad)" stroke="#354f75" stroke-width="1.5"/>')
+            return pads + group(scene, 'translate(0 32) scale(.49)') + group(scene, 'translate(300 32) scale(-.49 .49)')
+        pad = '<rect x="20" y="12" width="260" height="146" rx="18" fill="url(#pad)" stroke="#354f75" stroke-width="1.5"/>'
+        return pad + (group(scene, 'translate(300 0) scale(-1 1)') if phase >= .5 else scene)
     if key == 'reset':
         return '<rect x="44" y="24" width="212" height="117" rx="12" fill="url(#pad)" stroke="#4c6c98" stroke-width="2"/><path d="M126 142v13m-20 0h61" stroke="#4c6c98" stroke-width="3" stroke-linecap="round"/><rect x="75" y="46" width="98" height="65" rx="5" fill="#48adff" fill-opacity=".15" stroke="#48adff" stroke-width="2" stroke-dasharray="5 5"/>' + line('M179 82H229') + line('M122 44V32')
     if key == 'click':
@@ -126,12 +140,12 @@ def art(key, phase=None):
     raise ValueError(key)
 
 CATALOG = [
-    ('draw', 'Desenhar', 'Botão esquerdo, tecla, CapsLock ou 2 toques'),
+    ('draw', 'Desenhar', 'Tecla segurada · CapsLock ativo · 2º toque segurado'),
     ('scroll-vertical', 'Rolagem vertical', '2 dedos para cima/baixo; tecla opcional'),
     ('scroll-horizontal', 'Rolagem horizontal', '2 dedos para os lados; tecla opcional'),
     ('zoom', 'Zoom', 'Junte ou afaste 2 dedos; sem botão'),
     ('undo', 'Desfazer', 'Toque rápido com 3 dedos'),
-    ('eraser', 'Alternar borracha', '1 dedo parado + 2 toques com o outro'),
+    ('wheel', 'Roda de atalhos', '1 dedo no canto + 1 no centro; solte no setor'),
     ('resize', 'Redimensionar área', '1 dedo no canto + 2 dedos afastando'),
     ('move', 'Mover área', '1 dedo no canto + 2 deslizando juntos'),
     ('power', 'Ligar / desligar', '2 fixos + 1 deslizando; em qualquer lateral'),
@@ -176,7 +190,7 @@ def build_animations(directory):
                 frame.write_text(svg(art(key, index/frame_count), 300, 172, title))
                 frames.append(str(frame))
             subprocess.run([magick, '-background', 'none', '-dispose', 'Background',
-                            '-delay', str(delay), *frames, '-resize', '84x48!',
+                            '-delay', str(delay), *frames, '-resize', '140x80!',
                             '-loop', '0', '-layers', 'Optimize', str(output / f'{key}.gif')],
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print(f'Animated: {key}', flush=True)

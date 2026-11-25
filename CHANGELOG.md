@@ -9,6 +9,15 @@ there, and the combination of hardware and desktop it has been run on is one.
 
 ## Unreleased
 
+- Turn the eraser gesture into a corner-anchor shortcut wheel that sends only
+  keys, with as many items as the person adds: the sectors divide the ring by
+  themselves, and every distance is a fraction of the pad so the gesture works
+  on any touchpad. While the pair is only being identified, scroll and zoom stay
+  silent for it, so moving the selector can no longer pinch the app first.
+- Split the settings window into tabs for gestures, the shortcut wheel and the
+  screen/device, with the on/off switch and language in the header and a single
+  save bar underneath, so the wheel items no longer sit at the bottom of the
+  gesture list.
 - Share keyboard discovery and per-device held keys between the resident service
   and tablet session, including releasing modifiers on disconnection.
 - Move gesture priority into `gestures/router.py`; separate configuration,
@@ -25,8 +34,19 @@ there, and the combination of hardware and desktop it has been run on is one.
   area-reset routine between `calibrate` and `reselect`.
 - Add a Portuguese code-reading guide and tests for keyboard handling, gesture
   priority, area-reset commands and the real overlay input region.
-- Validation: 107 tests without hardware, plus one opt-in GTK/X11 test. Standard
-  discovery reports 108 tests with the graphical test skipped.
+- Add the corner-anchor shortcut wheel: hold one finger still in a pad corner and
+  rest a second finger in the centre; slide it to a sector and lift it to send
+  that slot's key. The slots (label + key) are configured in the settings window;
+  the wheel only presses keys and never scrolls. The old "still finger + two
+  taps" eraser toggle is gone: the pad's right button is still the momentary
+  eraser, and an app's eraser key fits a wheel slot.
+- Keep the settings vocabulary (default bindings, gesture rows and readable key
+  names) in `ui/bindings.py`, so `config_app.py` only builds the window.
+- Drop the obsolete `arm_key_write` path, the unused contact begin/end tracking
+  and the duplicated binding labels; the scroll output is the raw finger motion
+  again, with the filter used only to decide pinch versus scroll.
+- Validation: 124 tests without hardware, plus one opt-in GTK/X11 test. Standard
+  discovery reports 125 tests with the graphical test skipped.
 
 ## 0.1.0 — 2026-10-18 · first public beta
 

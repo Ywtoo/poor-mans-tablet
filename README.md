@@ -35,12 +35,12 @@ One hotkey switches the pad between normal touchpad and tablet. In tablet mode:
 
 | Preview | Gesture | Action / shortcut |
 |---|---|---|
-| <img src="docs/assets/gestures/animated/draw.gif" width="84" height="48" alt="A finger drawing a freehand stroke"> | **1 finger** + left button, drawing key, **CapsLock ON**, or **two taps** (hold the second) | Draw; the drawing key is configurable. |
+| <img src="docs/assets/gestures/animated/draw.gif" width="84" height="48" alt="A finger drawing a freehand stroke"> | **1 finger** + drawing key, **CapsLock ON**, or **two taps** (hold the second) | Draw; the key is configurable. The left pad button remains a normal click-drag. |
 | <img src="docs/assets/gestures/animated/scroll-vertical.gif" width="84" height="48" alt="Two fingers sliding up and down"> | **2 fingers sliding vertically** | Vertical scroll. The gesture simulates the chosen key automatically; sensitivity has its own slider. |
 | <img src="docs/assets/gestures/animated/scroll-horizontal.gif" width="84" height="48" alt="Two fingers sliding sideways"> | **2 fingers sliding horizontally** | Horizontal scroll. The gesture simulates the chosen key automatically; sensitivity has its own slider. |
 | <img src="docs/assets/gestures/animated/zoom.gif" width="84" height="48" alt="Two fingers pinching and spreading"> | **2 fingers spreading / pinching** | Zoom; configurable modifier + wheel. |
 | <img src="docs/assets/gestures/animated/undo.gif" width="84" height="48" alt="A quick three-finger tap"> | **Quick 3-finger tap** | Undo; Ctrl+Z by default. |
-| <img src="docs/assets/gestures/animated/eraser.gif" width="84" height="48" alt="One hand stays still while the other taps twice"> | **1 finger still + the other tapping twice (×2)** | Send the configured eraser shortcut, or toggle right-button mode. |
+| — | **1 finger still in a touchpad corner + a second finger in the centre** | Shortcut wheel: slide the centre finger to a sector and lift it to send that slot's key. Lifting the corner finger first cancels. Keys only — the wheel never scrolls. Add as many items as you like in the settings: the sectors divide the ring by themselves. |
 | <img src="docs/assets/gestures/animated/resize.gif" width="84" height="48" alt="An anchored finger at the touchpad corner while two fingers spread"> | **1 finger held at a touchpad corner + 2 spreading** | Resize the mapped area. |
 | <img src="docs/assets/gestures/animated/move.gif" width="84" height="48" alt="An anchored finger at the touchpad corner while two fingers slide"> | **1 finger held at a touchpad corner + 2 sliding together** | Move the mapped area. |
 | <img src="docs/assets/gestures/animated/power.gif" width="84" height="48" alt="Two fingers stay on either side while a third sweeps vertically"> | **2 fingers fixed on the same side + a third sweeping vertically** | Toggle on/off, including while OFF; Ctrl+Alt+Shift+T by default. |
@@ -50,14 +50,16 @@ One hotkey switches the pad between normal touchpad and tablet. In tablet mode:
 The pad's **right button** can also provide momentary eraser/right-button input
 while drawing, depending on the focused app.
 
-With **CapsLock on**, one finger starts drawing and owns that contact sequence.
-The same lock starts when you press the configured drawing key while exactly
-one finger is already on the pad. Extra contacts are ignored until that finger
-lifts; if any remain down, they must also lift before another gesture can start.
-Pressing the key with no fingers or more than one finger does not arm drawing.
-Two-tap drawing remains independent of this lock. While it is active, the
-four-finger emergency stop is ignored too; release the whole contact sequence
-before starting another gesture.
+For a drawing stroke, the initiating finger owns the contact sequence and extra
+contacts are ignored, preventing a palm from starting scroll or zoom. This also
+applies to double-tap-and-hold drawing. With CapsLock or double-tap drawing,
+other contacts are recognized again as soon as the drawing finger lifts.
+
+With **CapsLock on**, one finger draws until it lifts; CapsLock itself stays on
+until toggled off. The configured drawing key (Shift by default) is momentary:
+hold it with one finger on the pad to draw, then release it to return to pointer
+movement, even if the finger stays down. Contacts after a Shift stroke remain
+suppressed until all fingers have lifted.
 
 The 4-finger gesture is handled inside the tablet session, so it cannot respond
 if that process stops processing input.
@@ -117,6 +119,11 @@ provides `poor-mans-tablet-config` to open the settings window. It shows the
 detected pad and screen resolution, previews every gesture, edits the keyboard
 bindings, resets the area to full screen, and toggles the tablet. CapsLock stays
 available for drawing but is not listed as an editable shortcut.
+
+Settings are split into three tabs — **Gestures and shortcuts**, **Shortcut
+wheel** and **Screen and device** — so the list of gestures is not mixed with
+the wheel items. The on/off switch and the language selector stay in the header,
+and **Save and apply shortcuts** sits in a bar below every tab.
 
 The vertical and horizontal scroll rows each have an independent **sensitivity
 slider** and an optional key selector. CapsLock is shown beside the drawing key.

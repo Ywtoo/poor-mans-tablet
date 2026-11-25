@@ -45,13 +45,14 @@ class Recorder:
         pass
 
 
-def play(frames, dt=FRAME_DT):
+def play(frames, dt=FRAME_DT, allow_zoom=True):
     """Feed finger frames (as the daemon does) and return the recorder."""
     rec = Recorder()
     scroll = Scroll(rec, PAD_X, PAD_Y)
     t = 0.0
     for left, right in frames:
-        scroll.frame([(left[0], left[1], 0, 0), (right[0], right[1], 0, 0)], t)
+        scroll.frame([(left[0], left[1], 0, 0), (right[0], right[1], 0, 0)], t,
+                     allow_zoom=allow_zoom)
         t += dt
     return rec
 
@@ -90,6 +91,26 @@ def scroll_frames(travel_px=14, n=24, wobble=0.0, axis="v", spread_drift=0.0, se
             out.append(((1000 + step + j(), 1200 - half + j()),
                         (1000 + step + j(), 1200 + half + j())))
     return out
+
+
+class WheelIdentificationWindow(unittest.TestCase):
+    """While the shortcut wheel only identifies its pair (corner anchor + centre
+    finger), the selector drifting near the centre used to read as a pinch and
+    zoom the app before the wheel even opened."""
+
+    def test_the_undecided_pair_emits_nothing(self):
+        rec = play(pinch_frames(400), allow_zoom=False)
+        self.assertEqual((rec.pinches, rec.scrolls), ([], []))
+
+    def test_zoom_resumes_when_the_pair_is_not_the_wheel(self):
+        rec = Recorder()
+        scroll = Scroll(rec, PAD_X, PAD_Y)
+        t = 0.0
+        for index, (left, right) in enumerate(pinch_frames(400)):
+            scroll.frame([(left[0], left[1], 0, 0), (right[0], right[1], 0, 0)],
+                         t, allow_zoom=index >= 15)
+            t += FRAME_DT
+        self.assertGreater(len(rec.pinches), 0)
 
 
 class PinchIsDetected(unittest.TestCase):

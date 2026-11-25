@@ -12,6 +12,14 @@ ALIASES = {
     "PAGE_UP": "PAGEUP", "PAGE_DOWN": "PAGEDOWN",
     "SCROLL_LOCK": "SCROLLLOCK", "NUM_LOCK": "NUMLOCK",
     "KP_ENTER": "KPENTER",
+    # GTK names the numeric keypad KP_1..KP_9; evdev calls the same keys KP1..KP9.
+    **{f"KP_{digit}": f"KP{digit}" for digit in range(10)},
+    "KP_ADD": "KPPLUS", "KP_PLUS": "KPPLUS",
+    "KP_SUBTRACT": "KPMINUS", "KP_MINUS": "KPMINUS",
+    "KP_MULTIPLY": "KPASTERISK", "KP_TIMES": "KPASTERISK",
+    "KP_DIVIDE": "KPSLASH",
+    "KP_DECIMAL": "KPDOT", "KP_DOT": "KPDOT",
+    "KP_SEPARATOR": "KPCOMMA", "KP_EQUAL": "KPEQUAL",
 }
 MODIFIER_KEYS = {
     ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL,
@@ -45,6 +53,9 @@ def parse_shortcut(shortcut, require_action_key=False):
         if not name.startswith("KEY_"):
             name = "KEY_" + name
         code = ecodes.ecodes.get(name)
+        if code is None:
+            # Last resort for numpad spellings: KEY_KP_1 is KEY_KP1 in evdev.
+            code = ecodes.ecodes.get(name.replace("KEY_KP_", "KEY_KP"))
         if code is None:
             raise ValueError(f"Tecla desconhecida: {token}")
         codes.append(code)

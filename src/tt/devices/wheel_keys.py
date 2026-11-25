@@ -80,8 +80,8 @@ def _natural_scroll(device_name=None):
 class WheelKeys:
     """The synthetic wheel and keyboard used by scroll, zoom and undo."""
 
-    def __init__(self, pad_name=None, eraser_shortcut="", undo_shortcut="Ctrl+Z",
-                 zoom_modifier="Alt", scroll_options=None):
+    def __init__(self, pad_name=None, undo_shortcut="Ctrl+Z", zoom_modifier="Alt",
+                 scroll_options=None, wheel_shortcuts=()):
         self.natural, source = _natural_scroll(pad_name)
         print(f"scroll: {'natural' if self.natural else 'inverted'} "
               f"(system setting from {source}; "
@@ -96,7 +96,6 @@ class WheelKeys:
         ]}
         self.scroll_uinput = UInput(scroll_caps,
                                     name="PoorMans-Tablet-Scroll")
-        self.eraser_keys = self._safe_shortcut(eraser_shortcut, (), True)
         self.undo_keys = self._safe_shortcut(undo_shortcut, (ecodes.KEY_LEFTCTRL,
                                                              ecodes.KEY_Z), True)
         zoom_keys = self._safe_shortcut(zoom_modifier, (ecodes.KEY_LEFTALT,))
@@ -117,9 +116,22 @@ class WheelKeys:
             for axis in ("vertical", "horizontal")
         }
         self.scroll_keys_held = ()
+        # The wheel can send any chord the person configured, so those keys
+        # have to be declared on the virtual keyboard up front.
+        self.wheel_shortcuts = {}
+        for shortcut in wheel_shortcuts:
+            if not shortcut:
+                continue
+            try:
+                self.wheel_shortcuts[shortcut] = parse_shortcut(
+                    shortcut, require_action_key=True)
+            except ValueError as error:
+                print(f"wheel: ignoring shortcut {shortcut!r} ({error})",
+                      flush=True)
         keyboard_keys = {ecodes.KEY_LEFTCTRL, ecodes.KEY_Z,
-                         *self.eraser_keys, *self.undo_keys, *zoom_keys,
-                         *self.scroll_modifiers["vertical"], *self.scroll_modifiers["horizontal"]}
+                         *self.undo_keys, *zoom_keys,
+                         *self.scroll_modifiers["vertical"], *self.scroll_modifiers["horizontal"],
+                         *(code for keys in self.wheel_shortcuts.values() for code in keys)}
         self.keyboard_uinput = UInput(
             {ecodes.EV_KEY: sorted(keyboard_keys)},
             name="PoorMans-Tablet-Keys")
@@ -153,9 +165,14 @@ class WheelKeys:
         print(f"3 fingers: quick tap -> {self.undo_keys}", flush=True)
         self._send_shortcut(self.undo_keys)
 
-    def eraser_toggle(self):
-        """Send the configured app shortcut once to toggle its eraser tool."""
-        self._send_shortcut(self.eraser_keys)
+    def press(self, shortcut):
+        """Send one wheel shortcut: keys only, never wheel events."""
+        key_codes = self.wheel_shortcuts.get(shortcut)
+        if not key_codes:
+            print(f"wheel: {shortcut!r} is not a usable shortcut", flush=True)
+            return False
+        self._send_shortcut(key_codes)
+        return True
 
     def _emit_detents(self, axis, key, sign):
         while self.wheel_accumulator[axis] >= WHEEL_UNITS_PER_DETENT:

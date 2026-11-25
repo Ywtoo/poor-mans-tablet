@@ -20,8 +20,10 @@ from .gestures.resize_area import ResizeMoveArea
 from .gestures.router import GestureCoordinator
 from .gestures.scroll import Scroll
 from .gestures.undo import Undo
+from .gestures.wheel import HOLE_FRACTION, SCREEN_RADIUS, ShortcutWheel
 from .runtime import write_calib
-from .settings import CALIB_FILE, DEBUG, PID_FILE, RUN_DIR, load_cfg, save_cfg
+from .settings import (CALIB_FILE, DEBUG, PID_FILE, RUN_DIR, load_cfg,
+                       normalize_wheel_slots, save_cfg)
 from .ui.overlay import AreaOverlay
 
 
@@ -45,6 +47,10 @@ class TabletSession:
         self.runtime_started = False
         self.last_overlay_push = 0.0
         self.last_keyboard_scan = 0.0
+        self.last_wheel_push = 0.0
+        self.wheel = None
+        self.screen_width, self.screen_height = 0.0, 0.0
+        self.contacts_cache = []
 
     def prepare(self):
         startup_started = time.monotonic()
@@ -63,6 +69,7 @@ class TabletSession:
         pad_aspect = (x_axis.max - x_axis.min) / float(y_axis.max - y_axis.min)
         wayland = detect.is_wayland()
         screen_width, screen_height = detect.screen_size()
+        self.screen_width, self.screen_height = screen_width, screen_height
 
         if self.config.get("fitAspect", True):
             self.screen_area = fit_to_pad_aspect(
@@ -70,28 +77,31 @@ class TabletSession:
         else:
             self.screen_area = dict(self.config["screen"])
         self.pointer = Pointer(x_axis, y_axis, self.config, self.screen_area)
+        wheel_slots = normalize_wheel_slots(self.config.get("wheelSlots"))
         self.wheel_keys = WheelKeys(
-            self.touchpad.name, self.config.get("eraserShortcut", ""),
-            self.config.get("undoShortcut", "Ctrl+Z"),
-            self.config.get("zoomModifier", "Alt"), scroll_options=self.config)
+            self.touchpad.name,
+            undo_shortcut=self.config.get("undoShortcut", "Ctrl+Z"),
+            zoom_modifier=self.config.get("zoomModifier", "Alt"),
+            scroll_options=self.config,
+            wheel_shortcuts=[slot["shortcut"] for slot in wheel_slots])
         try:
             self.draw_keys = parse_shortcut(self.config.get("drawKey", "Shift"))
         except ValueError:
             self.draw_keys = parse_shortcut("Shift")
         self.keyboards = KeyboardMonitor(
             (), required_keys=self.draw_keys, label="kbd-watch(serve)")
-        self.draw_key_was_held = False
         self.finger_tracker = FingerTracker(x_axis, y_axis)
-        self.drawing = Drawing(
-            self.pointer,
-            self.wheel_keys.eraser_toggle if self.wheel_keys.eraser_keys else None)
+        self.drawing = Drawing(self.pointer)
         scroll = Scroll(self.wheel_keys, pad_x_range, pad_y_range)
         self.resize_move = ResizeMoveArea(
             self.screen_area, fit_to_pad_aspect, pad_aspect,
             screen_width, screen_height, self.commit_area, x_axis, y_axis)
         undo = Undo(self.wheel_keys.undo, pad_x_range)
+        self.wheel = ShortcutWheel(
+            wheel_slots, self.wheel_keys.press, x_axis, y_axis)
         self.gestures = GestureCoordinator(
-            self.drawing, scroll, self.resize_move, undo, x_axis, y_axis)
+            self.drawing, scroll, self.resize_move, undo, x_axis, y_axis,
+            wheel=self.wheel)
 
         self.touchpad.grab()
         self.pad_grabbed = True
@@ -116,9 +126,10 @@ class TabletSession:
               f"area={self.screen_area} wayland={wayland}", flush=True)
         print("1 finger: pointer (pad buttons = click-drag) · "
               f"draw: double-tap hold / {self.config.get('drawKey', 'Shift')} / CapsLock · "
-              "eraser mode: still finger + 2 quick taps (right button = momentary) · "
+              "eraser: right pad button · "
               "2 fingers: scroll page, spread/pinch = zoom · "
               "3 fingers: corner anchor + two movers = resize/move area · "
+              "wheel: corner finger + centre finger, lift to send · "
               "3-finger tap: Ctrl+Z · 2 side + 3rd vertical sweep: off · "
               "4 fingers: exit", flush=True)
 
@@ -136,13 +147,9 @@ class TabletSession:
             for _event in self.keyboards.events(ready_descriptors):
                 draw_key_held = shortcut_matches(
                     self.keyboards.held_keys, self.draw_keys)
-                if draw_key_held and not self.draw_key_was_held:
-                    # The configured drawing key only arms writing when its
-                    # press edge arrives while exactly one finger is already down.
-                    contact_ids = self.finger_tracker.touch_frame.contact_ids
-                    if len(self.finger_tracker.live_slots) == 1 and len(contact_ids) == 1:
-                        self.gestures.arm_key_write(contact_ids)
-                self.draw_key_was_held = draw_key_held
+                # The configured drawing key is momentary: the next touch
+                # frame draws only while the key remains physically held.
+                self.drawing.set_draw_key_held(draw_key_held)
             if self.touchpad.fd not in ready_descriptors:
                 continue
             if self.read_touchpad():
@@ -171,9 +178,11 @@ class TabletSession:
                     # so the emergency count must use live slots, not the frame.
                     self.stopped = True
                     continue
+                wheel_was_open = self.wheel.is_open
                 if self.gestures.process(self.finger_tracker.touch_frame,
                                          time.monotonic()):
                     self.stopped = True
+                self.push_wheel_state(wheel_was_open)
         return bool(pad_events)
 
     def update_live_position(self):
@@ -187,14 +196,48 @@ class TabletSession:
         for contact in self.finger_tracker.touch_frame.contacts:
             _, _, fractions = self.pointer.map_pos(contact.x, contact.y)
             screen_positions.append([round(fractions[0], 4), round(fractions[1], 4)])
+        self.contacts_cache = screen_positions
         self.push_state(contacts=screen_positions)
 
+    def wheel_state(self):
+        """The ring the guide draws, in screen pixels; None when it is closed."""
+        if self.wheel is None or not self.wheel.is_open:
+            return None
+        area = self.screen_area
+        # The ring is relative to the screen and grows a little as items are
+        # added, so many narrow sectors stay readable.
+        extra = max(0, len(self.wheel.slots) - 6)
+        radius_fraction = min(0.30, SCREEN_RADIUS * (1 + 0.06 * extra))
+        return {
+            "x": round((area["x0"] + area["x1"]) / 2 * self.screen_width, 1),
+            "y": round((area["y0"] + area["y1"]) / 2 * self.screen_height, 1),
+            "radius": round(radius_fraction * min(self.screen_width,
+                                                  self.screen_height), 1),
+            "hole": round(HOLE_FRACTION, 3),
+            "selected": self.wheel.selected,
+            "slots": [dict(slot) for slot in self.wheel.slots],
+        }
+
+    def push_wheel_state(self, wheel_was_open):
+        """Keep the ring in the guide's state file without writing it per frame."""
+        now = time.monotonic()
+        if self.wheel.is_open:
+            if not wheel_was_open or now - self.last_wheel_push >= 0.04:
+                self.last_wheel_push = now
+                self.push_state()
+        elif wheel_was_open:
+            self.push_state()
+
     def push_state(self, contacts=None):
-        write_calib({
+        state = {
             "mode": "tablet",
             "screen": rounded_area(self.screen_area),
-            "contacts": contacts or [],
-        })
+            "contacts": contacts if contacts is not None else self.contacts_cache,
+        }
+        wheel = self.wheel_state()
+        if wheel is not None:
+            state["wheel"] = wheel
+        write_calib(state)
 
     def commit_area(self, new_area):
         updated_config = load_cfg()

@@ -1,6 +1,5 @@
 """Behaviour tests for the 1-2 finger touch machine (tt.gestures.draw): when the
-tablet draws, when it only moves the pointer, when it click-drags, when it
-erases, and how the eraser MODE episode is recognised.
+tablet draws, when it only moves the pointer and when it click-drags.
 
     python3 -m unittest discover -s tests -t tests -v
 
@@ -54,16 +53,12 @@ class TouchMachine(unittest.TestCase):
     def setUp(self):
         self.tablet = FakeTablet()
         self.drawing = Drawing(self.tablet)
-        self.notes = []
         self.caps = False
         self._saved_caps = draw.caps_on
-        self._saved_notify = draw.notify
         draw.caps_on = lambda: self.caps
-        draw.notify = lambda msg, *a, **k: self.notes.append(msg)
 
     def tearDown(self):
         draw.caps_on = self._saved_caps
-        draw.notify = self._saved_notify
 
     def replay(self, timeline, buttons=None):
         buttons = buttons or {}
@@ -133,7 +128,7 @@ class DrawingTriggers(TouchMachine):
                           "double-tap drawing does not start palm protection")
 
     def test_armed_shift_stroke_continues_until_its_finger_lifts(self):
-        self.drawing.arm_key_write(17)
+        self.drawing.set_draw_key_held(True)
         self.drawing.frame([17], [(1200, 900)], 0.0, PAD_X)
         self.assertEqual(len(self.tablet.draws()), 1)
         self.assertEqual(self.drawing.write_lock_contact_id, 17)
@@ -163,7 +158,7 @@ class DrawingTriggers(TouchMachine):
         self.assertEqual(tablet.draws(), [])
 
     def test_shift_press_arms_the_stroke_for_its_single_contact(self):
-        self.drawing.arm_key_write(0)
+        self.drawing.set_draw_key_held(True)
         tablet = self.replay([(0.0, [(1000, 1000)]), (0.05, [(1100, 1050)])])
         self.assertEqual([d[3] for d in tablet.draws()], [True, True])
 
@@ -176,72 +171,25 @@ class DrawingTriggers(TouchMachine):
 
 class Erasing(TouchMachine):
     def test_right_button_while_drawing_is_the_momentary_eraser(self):
-        self.drawing.arm_key_write(0)
+        self.drawing.set_draw_key_held(True)
         tablet = self.replay(
             [(0.0, [(1000, 1000)]), (0.05, [(1100, 1050)])],
             buttons={0: [(ecodes.BTN_RIGHT, 1)]})
         self.assertEqual([d[4] for d in tablet.draws()], [True, True])
         self.assertEqual([d[3] for d in tablet.draws()], [True, True])
 
-    def test_still_finger_plus_two_quick_taps_turns_eraser_mode_on(self):
-        """The anchor sits still for >0.3 s; the other finger taps twice
-        quickly. This is the persistent write/erase switch."""
+    def test_a_second_finger_never_erases_on_its_own(self):
+        """The eraser is the pad's right button; two fingers with a still finger
+        belong to the shortcut wheel, not here."""
         tablet = self.replay([
-            (0.0,  [(500, 1000)]),                       # anchor lands
-            (0.40, [(500, 1000), (1500, 1000)]),         # tapper lands
-            (0.60, [(500, 1000)]),                       # tap 1 lifts
-            (0.75, [(500, 1000), (1500, 1000)]),         # tapper lands again
-            (0.95, [(500, 1000)]),                       # tap 2 lifts -> toggle
-        ])
-        self.assertTrue(self.drawing.eraser_mode)
-        self.assertEqual(self.notes,
-                         ["ERASER MODE — same gesture again to draw"])
-
-        # ... and from now on a drawing stroke erases with no button held.
-        self.caps = True
-        tablet.calls.clear()
-        self.replay([(1.2, [(1000, 1000)]), (1.3, [(1100, 1050)])])
-        self.assertEqual([d[4] for d in tablet.draws()], [True, True])
-        self.assertEqual([d[3] for d in tablet.draws()], [True, True])
-
-    def test_the_same_gesture_turns_eraser_mode_back_off(self):
-        self.drawing.eraser_mode = True
-        self.replay([
             (0.0,  [(500, 1000)]),
             (0.40, [(500, 1000), (1500, 1000)]),
             (0.60, [(500, 1000)]),
-            (0.75, [(500, 1000), (1500, 1000)]),
-            (0.95, [(500, 1000)]),
         ])
-        self.assertFalse(self.drawing.eraser_mode)
-        self.assertEqual(self.notes, ["DRAW MODE"])
-
-    def test_the_taps_are_not_counted_when_the_anchor_is_moving(self):
-        """Two fingers sliding together is scroll, not the eraser switch: only a
-        finger that held still for 0.3 s becomes the anchor."""
-        self.replay([
-            (0.0,  [(500, 1000), (1500, 1000)]),
-            (0.10, [(520, 1010), (1520, 1010)]),
-            (0.20, [(540, 1020), (1540, 1020)]),
-            (0.30, [(500, 1000)]),
-            (0.45, [(500, 1000), (1500, 1000)]),
-            (0.65, [(500, 1000)]),
-        ])
-        self.assertFalse(self.drawing.eraser_mode)
-        self.assertEqual(self.notes, [])
+        self.assertEqual(tablet.draws(), [])
 
 
 class EpisodesAreClosed(TouchMachine):
-    def test_the_two_finger_episode_suppresses_the_page_scroll(self):
-        """frame() must report the episode so the loop skips Scroll.frame, or
-        toggling the eraser would also drag the page."""
-        self.caps = False
-        self.replay([(0.0, [(500, 1000)]),
-                  (0.40, [(500, 1000), (1500, 1000)])])
-        active = self.drawing.frame([0, 1], [(500, 1000), (1510, 1000)],
-                                    0.4125, PAD_X)
-        self.assertTrue(active)
-
     def test_three_fingers_down_clear_the_stroke_bookkeeping(self):
         self.replay([(0.0, [(1200, 900)])])
         self.drawing.on_three_fingers()

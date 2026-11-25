@@ -11,8 +11,8 @@ ENGLISH = {
         "Vertical scroll: wheel; horizontal: Ctrl + wheel; zoom: Alt + wheel.",
     "Padrão Photoshop preparado. Salve para aplicar.": "Photoshop defaults ready. Save to apply.",
     "Desenhar": "Draw",
-    "1 dedo + botão esquerdo, tecla ou CapsLock. Tecla/CapsLock trava os extras até levantar; 2 toques seguem normais.":
-        "1 finger + left button, drawing key or CapsLock. The key/CapsLock locks out extra contacts until lift; double-tap stays unchanged.",
+    "Tecla: segure e solte; CapsLock: liga/desliga; 2 toques: segure o segundo. O traço ignora palmas.":
+        "Drawing key: hold and release; CapsLock: toggle; double-tap: hold the second tap. Strokes ignore palm contacts.",
     "Rolar na vertical": "Vertical scroll",
     "2 dedos para cima/baixo. Escolha a tecla simulada pelo gesto; não precisa apertá-la.":
         "2 fingers up/down. Choose the key the gesture will simulate; you do not need to press it.",
@@ -24,9 +24,10 @@ ENGLISH = {
         "Pinch or spread 2 fingers, without pressing a button. The app receives the key + wheel.",
     "Desfazer": "Undo",
     "Dê um toque rápido com 3 dedos.": "Tap once with 3 fingers.",
-    "Alternar borracha": "Toggle eraser",
-    "Mantenha 1 dedo parado e dê 2 toques com o outro.":
-        "Keep 1 finger still and tap twice with the other.",
+    "Mantenha 1 dedo num canto e toque com outro no centro. Espere a roda, deslize até um item e solte.":
+        "Hold one finger in a corner and place another in the centre. Wait for the wheel, slide to an item and lift.",
+    "Configure na aba Roda de atalhos": "Configure in the Shortcut wheel tab",
+
     "Redimensionar área": "Resize area",
     "Mantenha 1 dedo no canto do touchpad e afaste os outros 2.":
         "Keep 1 finger at the touchpad corner and spread the other 2.",
@@ -48,22 +49,38 @@ ENGLISH = {
     "● Mesa ligada": "● Tablet on",
     "○ Mesa desligada": "○ Tablet off",
     "Atualizar": "Refresh",
+    "Roda de atalhos": "Shortcut wheel",
+    "Prévia da roda": "Wheel preview",
+    "Prévia ilustrativa; a roda usa os itens configurados abaixo.":
+        "Illustration only; the wheel uses the items configured below.",
+    "Segure um dedo parado no canto do touchpad e encoste outro no centro. Quando a roda abrir, deslize até um setor e levante para enviar o atalho.":
+        "Hold one finger still in a touchpad corner and place another in the centre. When the wheel opens, slide to a sector and lift to send its shortcut.",
+    "A lista abaixo define os setores e sua ordem. Configure ao menos um atalho para ativar a roda.":
+        "The list below defines the sectors and their order. Configure at least one shortcut to enable the wheel.",
+    "Item {number}": "Item {number}",
+    "+ Adicionar item": "+ Add item",
+    "Remover este item": "Remove this item",
+    "Rótulo (opcional)": "Label (optional)",
+    "Deixar este item vazio": "Leave this item empty",
     "Resetar área para a tela toda": "Reset area to full screen",
-    "Gestos e atalhos · Clique na tecla à direita para alterar.":
-        "Gestures and shortcuts · Click a key on the right to change it.",
+    "Gestos e atalhos": "Gestures and shortcuts",
+    "Tela e dispositivo": "Screen and device",
+    "Clique na tecla à direita para alterar.":
+        "Click a key on the right to change it.",
     "Sensibilidade": "Sensitivity",
     "Abaixo de 1×, o mesmo gesto move menos a página.":
         "Below 1×, the same gesture scrolls a shorter distance.",
     "Escolha a tecla que o gesto vai simular automaticamente; não é necessário segurá-la.":
         "Choose the key this gesture will simulate automatically; you do not need to hold it.",
-    "Pressione a tecla com exatamente um dedo no touchpad; esse dedo mantém a escrita até levantar e bloqueia os contatos extras.":
-        "Press the key with exactly one finger on the touchpad; that finger keeps drawing active until lifted and locks out other contacts.",
+    "Segure com um dedo para desenhar; solte para voltar ao ponteiro. Contatos extras são ignorados até todos levantarem.":
+        "Hold with one finger to draw; release to return to the pointer. Extra contacts are ignored until all fingers lift.",
     "Com CapsLock ativo, um dedo inicia o desenho e bloqueia contatos extras até levantar.":
         "With CapsLock on, one finger starts drawing and locks out extra contacts until it lifts.",
     "Não simular tecla extra": "Do not simulate an extra key",
     "Inverter eixo horizontal": "Invert horizontal axis",
     "Inverter eixo vertical": "Invert vertical axis",
     "Salvar e aplicar atalhos": "Save and apply shortcuts",
+    "Salvar e aplicar": "Save and apply",
     "Escolher tecla": "Choose a key",
     "Sem atalho": "No shortcut",
     "{keys} + roda": "{keys} + wheel",

@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 from evdev import AbsInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from tt.gestures.router import GestureRouter
+from tt.gestures.router import GestureCoordinator
 
 AXIS = AbsInfo(0, 0, 1000, 0, 0, 0)
 
@@ -17,32 +17,52 @@ class GesturePriority(unittest.TestCase):
         self.drawing = Mock()
         self.drawing.frame.return_value = False
         self.drawing.write_lock_contact_id = None
-        self.drawing.arm_key_write.side_effect = lambda contact_id: setattr(
-            self.drawing, "write_lock_contact_id", contact_id)
+        self.drawing.write_lock_drains_contacts = False
         self.scroll = Mock()
         self.resize = Mock()
         self.undo = Mock()
         self.undo.is_pending.return_value = False
-        self.router = GestureRouter(self.drawing, self.scroll, self.resize,
-                                    self.undo, AXIS, AXIS)
+        self.router = GestureCoordinator(self.drawing, self.scroll, self.resize,
+                                         self.undo, AXIS, AXIS)
 
-    def test_two_fingers_scroll_when_the_eraser_is_not_pending(self):
+    def test_the_shortcut_wheel_owns_its_frame_and_stops_the_stroke(self):
+        self.router.wheel = Mock()
+        self.router.wheel.frame.return_value = True
+        self.assertFalse(self.router.frame([0, 1], [(30, 30), (500, 500)], 1.1))
+        self.drawing.frame.assert_not_called()
+        self.drawing.cancel.assert_called_once_with()
+        self.scroll.reset.assert_called_once_with()
+        self.resize.frame.assert_not_called()
+
+    def test_three_fingers_reset_the_shortcut_wheel(self):
+        self.router.wheel = Mock()
+        finger_points = [(100, 100, 100, 1), (400, 500, 500, 1), (600, 500, 500, 1)]
+        self.assertFalse(self.router.frame([0, 1, 2], finger_points, 1.1))
+        self.router.wheel.frame.assert_not_called()
+        self.router.wheel.reset.assert_called_once_with()
+
+    def test_two_fingers_scroll_when_the_wheel_does_not_own_the_frame(self):
         finger_points = [(400, 500, 500, 1), (600, 500, 500, 1)]
         self.assertFalse(self.router.frame([0, 1], finger_points, 1.1))
-        self.scroll.frame.assert_called_once_with(finger_points, 1.1, None, [0, 1])
+        self.scroll.frame.assert_called_once_with(finger_points, 1.1, None, [0, 1],
+                                                  allow_zoom=True)
 
-    def test_eraser_episode_suppresses_scroll(self):
-        self.drawing.frame.return_value = True
-        self.router.frame([0, 1], [(400, 500), (600, 500)], 1.1)
+    def test_the_wheel_identification_window_silences_zoom(self):
+        """A selector moving near the centre during the hold is not a pinch."""
+        self.router.wheel = Mock()
+        self.router.wheel.frame.return_value = False
+        self.router.wheel.identifying = True
+        finger_points = [(30, 30), (500, 500)]
+        self.assertFalse(self.router.frame([0, 1], finger_points, 1.1))
+        self.scroll.frame.assert_called_once_with(finger_points, 1.1, None,
+                                                  [0, 1], allow_zoom=False)
+
+    def test_the_wheel_keeps_scroll_out_while_it_owns_the_frame(self):
+        self.router.wheel = Mock()
+        self.router.wheel.frame.return_value = True
+        self.router.frame([0, 1], [(30, 30), (500, 500)], 1.1)
         self.scroll.frame.assert_not_called()
         self.scroll.reset.assert_called_once_with()
-
-    def test_configured_key_arms_only_with_exactly_one_contact(self):
-        self.assertFalse(self.router.arm_key_write([]))
-        self.assertFalse(self.router.arm_key_write([4, 5]))
-        self.assertTrue(self.router.arm_key_write([4]))
-        self.drawing.arm_key_write.assert_called_once_with(4)
-        self.assertEqual(self.router.write_lock_contact_id, 4)
 
     def test_scroll_keys_are_released_before_resuming_a_single_finger_stroke(self):
         events = []
@@ -94,6 +114,7 @@ class GesturePriority(unittest.TestCase):
 
     def test_fingers_remaining_after_owner_lifts_are_discarded_until_all_up(self):
         self.drawing.write_lock_contact_id = 8
+        self.drawing.write_lock_drains_contacts = True
         # Four leftover contacts cannot trigger emergency stop in this episode.
         self.assertFalse(self.router.frame([9, 10, 11, 12], [(0, 0)] * 4, 1.1))
         self.drawing.write_lock_contact_id = None

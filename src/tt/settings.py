@@ -44,9 +44,9 @@ DEFAULT_CFG = {
     "scrollHorizontalSensitivity": 1.0,
     "toggleShortcut": "Ctrl+Alt+Shift+T",
     "resetShortcut": "Ctrl+Alt+Shift+R",
-    # Optional application-specific eraser mode shortcut, e.g. "E" or
-    # "Ctrl+E". Empty keeps the existing right-button eraser behaviour.
-    "eraserShortcut": "",
+    # Radial shortcut wheel: label + key chord per slot. The list grows as the
+    # person adds items; empty = the wheel is off.
+    "wheelSlots": [],
     "calibrated": False,
 }
 LEGACY_KEYS = ("region",)
@@ -58,6 +58,19 @@ def normalize_scroll_sensitivity(value):
     except (TypeError, ValueError):
         return 1.0
     return min(2.0, max(0.1, value)) if math.isfinite(value) else 1.0
+
+
+def normalize_wheel_slots(value):
+    """The wheel has as many slots as the person adds — each a label and a key
+    chord. The sectors divide the full circle, so the ring scales with the list."""
+    slots = []
+    for slot in value if isinstance(value, list) else []:
+        if not isinstance(slot, dict):
+            continue
+        label, shortcut = slot.get("label", ""), slot.get("shortcut", "")
+        slots.append({"label": label if isinstance(label, str) else "",
+                      "shortcut": shortcut if isinstance(shortcut, str) else ""})
+    return slots
 
 
 def load_cfg():
@@ -94,6 +107,7 @@ def load_cfg():
     for name in ("scrollVerticalWheel", "scrollHorizontalWheel"):
         if config[name] not in ("vertical", "horizontal"):
             config[name] = PHOTOSHOP_NAVIGATION[name]
+    config["wheelSlots"] = normalize_wheel_slots(config.get("wheelSlots"))
     return config
 
 

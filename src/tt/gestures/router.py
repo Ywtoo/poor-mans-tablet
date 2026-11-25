@@ -9,14 +9,16 @@ class GestureCoordinator:
 
     Recognizers keep their own movement rules. This class decides which ones
     may act on a frame: power/undo before area adjustment with three contacts,
-    and the two-finger drawing episode before scroll/zoom.
+    and the one-finger drawing episode before scroll/zoom.
     """
 
-    def __init__(self, drawing, scroll, resize_move, undo, x_axis, y_axis):
+    def __init__(self, drawing, scroll, resize_move, undo, x_axis, y_axis,
+                 wheel=None):
         self.drawing = drawing
         self.scroll = scroll
         self.resize_move = resize_move
         self.undo = undo
+        self.wheel = wheel
         self.x_axis = x_axis
         self.y_axis = y_axis
         self.pad_x_range = max(1, x_axis.max - x_axis.min)
@@ -25,16 +27,12 @@ class GestureCoordinator:
     @property
     def write_lock_contact_id(self):
         """The drawing recognizer owns the contact; this layer enforces it."""
-        return getattr(self.drawing, "write_lock_contact_id", None)
+        return self.drawing.write_lock_contact_id
 
-    def arm_key_write(self, finger_ids):
-        """Arm a Shift/configured-key stroke only for exactly one contact."""
-        if (len(finger_ids) != 1 or self.write_lock_contact_id is not None
-                or self.write_lock_draining):
-            return False
-        contact_id = finger_ids[0]
-        self.drawing.arm_key_write(contact_id)
-        return True
+    @property
+    def write_lock_drains_contacts(self):
+        """Whether contacts left after the owner lifts stay suppressed."""
+        return self.drawing.write_lock_drains_contacts
 
     def process(self, touch_frame, current_time):
         """Consume the one shared contact snapshot produced by FingerTracker."""
@@ -64,7 +62,8 @@ class GestureCoordinator:
                     [contact_id], [finger_points[index]], current_time,
                     self.pad_x_range, movement)
                 return False
-            self.write_lock_draining = finger_count > 0
+            self.write_lock_draining = (self.write_lock_drains_contacts
+                                        and finger_count > 0)
             self.scroll.reset()
             if self.write_lock_draining:
                 self.drawing.frame([], [], current_time, self.pad_x_range,
@@ -82,22 +81,32 @@ class GestureCoordinator:
                                        movement_by_id)
 
         self.undo.on_finger_count(finger_count, current_time)
+        # The wheel needs both contacts: an anchor in a corner and a selector
+        # near the centre. Three fingers are the area/undo/power gestures.
+        if self.wheel is not None and finger_count <= 2:
+            if self.wheel.frame(finger_ids, finger_points, current_time):
+                self.drawing.cancel()
+                self.scroll.reset()
+                return False
         self.resize_move.frame(finger_ids, finger_points, current_time,
-                                movement_by_id)
+                               movement_by_id)
         if finger_count != 2:
             # Release synthetic scroll keys before the next pointer/stroke.
             self.scroll.reset()
-        eraser_pending = self.drawing.frame(
-            finger_ids, finger_points, current_time, self.pad_x_range,
-            movement_by_id)
-        if finger_count == 2 and not eraser_pending:
-            self.scroll.frame(finger_points, current_time, movement_by_id, finger_ids)
-        elif finger_count == 2:
-            self.scroll.reset()
+        self.drawing.frame(finger_ids, finger_points, current_time,
+                           self.pad_x_range, movement_by_id)
+        if finger_count == 2:
+            # A pair the wheel is still identifying must not zoom or scroll: its
+            # selector moving near the centre looks like a pinch.
+            allow_zoom = self.wheel is None or not self.wheel.identifying
+            self.scroll.frame(finger_points, current_time, movement_by_id,
+                              finger_ids, allow_zoom=allow_zoom)
         return False
 
     def _three_fingers(self, finger_ids, finger_points, current_time,
                        movement_by_id=None):
+        if self.wheel is not None:
+            self.wheel.reset()
         self.drawing.on_three_fingers()
         self.scroll.reset()
         self.undo.on_three_fingers(finger_ids, finger_points, current_time,
@@ -113,8 +122,3 @@ class GestureCoordinator:
             self.resize_move.frame(finger_ids, finger_points, current_time,
                                    movement_by_id)
         return False
-
-
-# Keep the former name available for existing imports while new code uses the
-# role-oriented GestureCoordinator name.
-GestureRouter = GestureCoordinator

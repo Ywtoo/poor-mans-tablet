@@ -4,7 +4,6 @@ finger + BTN_LEFT), double-tap-and-hold draws, pinch grows the area (2
 fingers), pan moves the area, and last the exit gesture: 2 fingers parked on
 the right side + a 3rd sweeping vertically, which must turn the tablet OFF.
 Usage: python3 gesturepad.py [seconds]; the scenario starts 8s after launch."""
-import math
 import sys
 import time
 

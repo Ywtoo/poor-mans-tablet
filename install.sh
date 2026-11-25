@@ -2,6 +2,8 @@
 # Installs poor-mans-tablet (user side). Root once: pkexec ./root_setup.sh
 set -eu
 SRC="$(cd "$(dirname "$0")" && pwd)"
+APP_INSTALL_DIR="$HOME/.local/lib/poor-mans-tablet"
+APP_ID="io.github.ywtoo.PoorMansTablet.Config"
 
 if ! python3 -c "import evdev" 2>/dev/null; then
   echo "missing python3-evdev — install it first (see requirements.txt)" >&2
@@ -17,10 +19,11 @@ python3 -c "import cairo" 2>/dev/null || missing+=" pycairo (python3-cairo/pytho
 [ -n "$missing" ] && echo "WARNING: missing:$missing — mapping may fall back to 1920x1080 and the 'run' service (hotkey + overlay) will not start." >&2
 command -v notify-send >/dev/null || echo "WARNING: notify-send missing (libnotify) — you will not see any on/off message." >&2
 
-mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/poor-mans-tablet" \
-  "$HOME/.local/share/applications" \
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" \
   "$HOME/.local/share/icons/hicolor/scalable/apps" \
   "$HOME/.config/systemd/user"
+rm -rf "$APP_INSTALL_DIR"
+mkdir -p "$APP_INSTALL_DIR"
 install -m 755 "$SRC/src/poor-mans-tablet" "$HOME/.local/bin/poor-mans-tablet"
 install -m 755 "$SRC/src/poor-mans-tablet-config" "$HOME/.local/bin/poor-mans-tablet-config"
 install -m 755 "$SRC/src/calib_overlay.py" "$HOME/.local/lib/poor-mans-tablet/calib_overlay.py"
@@ -33,13 +36,12 @@ install -m 644 "$SRC"/docs/assets/gestures/animated/*.gif \
   "$HOME/.local/lib/poor-mans-tablet/gestures/animated/"
 install -m 644 "$SRC/docs/assets/tablet-icon.svg" \
   "$HOME/.local/share/icons/hicolor/scalable/apps/poor-mans-tablet.svg"
-rm -rf "$HOME/.local/lib/poor-mans-tablet/tt"
-cp -r "$SRC/src/tt" "$HOME/.local/lib/poor-mans-tablet/tt"
-find "$HOME/.local/lib/poor-mans-tablet/tt" -name __pycache__ -type d -prune -exec rm -rf {} +
+cp -r "$SRC/src/tt" "$APP_INSTALL_DIR/tt"
+find "$APP_INSTALL_DIR/tt" -name __pycache__ -type d -prune -exec rm -rf {} +
 
 # The version the installed code reports (`poor-mans-tablet version`). Written
 # from the checkout, because the installed copy is not a git repo.
-git -C "$SRC" describe --tags --always > "$HOME/.local/lib/poor-mans-tablet/tt/VERSION" 2>/dev/null \
+git -C "$SRC" describe --tags --always --dirty > "$APP_INSTALL_DIR/tt/VERSION" 2>/dev/null \
   || echo unknown > "$HOME/.local/lib/poor-mans-tablet/tt/VERSION"
 
 # `sg input` is the bridge while the user has not logged out/in again after the
@@ -75,7 +77,8 @@ systemctl --user daemon-reload
 systemctl --user enable poor-mans-tablet
 systemctl --user restart poor-mans-tablet
 
-cat > "$HOME/.local/share/applications/poor-mans-tablet-config.desktop" <<EOF
+for desktop_id in poor-mans-tablet-config "$APP_ID"; do
+cat > "$HOME/.local/share/applications/$desktop_id.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Poor Man's Tablet — Settings
@@ -86,9 +89,12 @@ Comment[pt]=Configurar gestos, atalhos e rolagem
 Comment[pt_BR]=Configurar gestos, atalhos e rolagem
 Exec=$HOME/.local/bin/poor-mans-tablet-config
 Icon=$HOME/.local/share/icons/hicolor/scalable/apps/poor-mans-tablet.svg
+StartupWMClass=$APP_ID
+StartupNotify=true
 Terminal=false
 Categories=Utility;Graphics;
 EOF
+done
 command -v update-desktop-database >/dev/null \
   && update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
 command -v gtk-update-icon-cache >/dev/null \

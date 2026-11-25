@@ -11,8 +11,13 @@ commit.)
 
 - `tests/test_keyboard_monitor.py` — physical keyboard filtering, per-event modifier state,
   multiple keyboards, unplug/reconnect and cleanup.
-- `tests/test_gesture_router.py` — eraser vs scroll, undo/power vs area adjustment,
-  forwarding Shift and emergency exit.
+- `tests/test_gesture_router.py` — the wheel vs scroll, undo/power vs area
+  adjustment, forwarding Shift and emergency exit.
+- `tests/test_gesture_wheel.py` — the corner-anchor wheel: one finger alone never
+  opens it, a still corner anchor plus a centre finger does, the sector under the
+  selector is the slot fired on lift, the middle or lifting the anchor first
+  cancels, a moving anchor hands the frame back to scroll, and empty slots send
+  nothing.
 - `tests/test_tablet_session.py` — click press/release through the real session
   loop, four-finger exit, unplugged pad and cleanup after preparation fails.
 - `tests/test_gestures_scroll.py` — pinch vs scroll classification across
@@ -21,8 +26,7 @@ commit.)
   detection on stub devices, where the scroll direction comes from.
 - `tests/test_gestures_draw.py` — a bare touch or a bare button press must stay
   pointing/clicking, the double-tap-and-hold window, Shift and CapsLock as the
-  drawing triggers, the momentary right-button eraser, and the still-finger-plus
-  -two-taps episode that switches eraser mode.
+  drawing triggers, and the momentary right-button eraser.
 - `tests/test_gestures_three_finger.py` — the corner anchor gate (no anchor, no
   resize), movers spreading = bigger area with the pad aspect intact, movers
   sliding = panned area, a wandering anchor that must not drag anything, the
