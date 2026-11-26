@@ -298,7 +298,7 @@ class WheelEventSigns(unittest.TestCase):
 
 
 class ConfigurableScrolling(unittest.TestCase):
-    def test_default_navigation_sends_photoshop_chords_on_the_vertical_wheel(self):
+    def test_default_navigation_sends_horizontal_scroll_on_horizontal_wheel(self):
         events = []
         def device(_capabilities, name):
             return FakeDevice(events, "wheel" if name.endswith("Scroll") else "kbd")
@@ -309,8 +309,8 @@ class ConfigurableScrolling(unittest.TestCase):
             self.assertEqual(dev.zoom_keys, (ecodes.KEY_LEFTALT,))
             dev.scroll(0, .1)
             self.assertEqual(events[0], ("kbd", ecodes.KEY_LEFTCTRL, 1))
-            self.assertIn(("wheel", ecodes.REL_WHEEL_HI_RES, 180), events)
-            self.assertFalse(any(code == ecodes.REL_HWHEEL_HI_RES for _tag, code, _value in events))
+            self.assertIn(("wheel", ecodes.REL_HWHEEL_HI_RES, -180), events)
+            self.assertFalse(any(code == ecodes.REL_WHEEL_HI_RES for _tag, code, _value in events))
             dev.pinch(1)
             self.assertIn(("kbd", ecodes.KEY_LEFTCTRL, 0), events)
             self.assertIn(("kbd", ecodes.KEY_LEFTALT, 1), events)

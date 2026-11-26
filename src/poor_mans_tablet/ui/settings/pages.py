@@ -160,7 +160,7 @@ class SettingsPagesMixin:
         page.pack_start(self._scrolled(self.gesture_list), True, True, 0)
         preset = self._button("Padrão Photoshop", self.use_photoshop_defaults)
         preset.set_tooltip_text(self.tr(
-            "Rolagem vertical: roda; horizontal: Ctrl + roda; zoom: Alt + roda."))
+            "Rolagem vertical: roda vertical; horizontal: Ctrl + roda horizontal; zoom: Alt + roda."))
         toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         toolbar.pack_start(preset, False, False, 0)
         page.pack_start(toolbar, False, False, 0)

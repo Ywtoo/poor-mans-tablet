@@ -23,6 +23,12 @@ htmlcov/
 # Local editor settings
 .qoder/
 
+# Original demo captures stay local; optimized GIFs are the README assets.
+media/*.mp4
+media/*.mov
+media/*.mkv
+media/*.webm
+
 # Personal reading/cleanup notes kept out of commits
 docs/LEITURA-DO-CODIGO.md
 docs/RELATORIO-LIMPEZA.md

@@ -97,7 +97,7 @@ configuration, paths, runtime state and geometry.
 - `poor_mans_tablet/gestures/router.py` — `GestureCoordinator`: contact ownership and priority between drawing, the wheel, scroll, undo, power and area gestures
 - `poor_mans_tablet/gestures/wheel.py` — `ShortcutWheel`: the corner-anchor radial menu; it presses configured keys and never scrolls. It has as many sectors as configured items (one per list entry), and every threshold is a fraction of the pad's abs ranges. The identification window owns no frame but silences zoom and scroll for that pair, because a selector drifting near the centre otherwise reads as a pinch; once opened, or once a pair is refused, the choice holds until every finger lifts
 - `poor_mans_tablet/gestures/corners.py` — the pad corner zones shared by the wheel and the area gestures
-- `poor_mans_tablet/gestures/draw.py` — pointer/drawing stroke triggers, contact ownership and buttons; the right button is the momentary eraser
+- `poor_mans_tablet/gestures/draw.py` — pointer/drawing stroke triggers, contact ownership and buttons; the pad's right button sends `BTN_RIGHT` during a stroke, and the focused app decides what it does
 - `poor_mans_tablet/gestures/scroll.py` — 2-finger scroll **and** pinch zoom
 - `poor_mans_tablet/gestures/resize_area.py` — resize/move the area: corner anchor + 2 movers
 - `poor_mans_tablet/gestures/undo.py` — quick 3-finger tap = Ctrl+Z

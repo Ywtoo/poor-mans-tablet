@@ -18,8 +18,30 @@ PHOTOSHOP_NAVIGATION = {
     "scrollVerticalModifier": "",
     "scrollHorizontalModifier": "Ctrl",
     "scrollVerticalWheel": "vertical",
-    "scrollHorizontalWheel": "vertical",
+    "scrollHorizontalWheel": "horizontal",
 }
+
+_PHOTOSHOP_WHEEL_EN = [
+    ("Swap colors", "X"), ("Eraser", "E"), ("Brush", "B"),
+    ("Eyedropper", "I"), ("Crop", "C"), ("Lasso", "L"),
+    ("Marquee", "M"),
+]
+_PHOTOSHOP_WHEEL_PT = [
+    ("Trocar cores", "X"), ("Borracha", "E"), ("Pincel", "B"),
+    ("Conta-gotas", "I"), ("Recortar", "C"), ("Laço", "L"),
+    ("Área de seleção", "M"),
+]
+
+
+def photoshop_wheel_slots(language="auto", environ=None):
+    """Return editable Photoshop-style wheel defaults in the selected language."""
+    environment = os.environ if environ is None else environ
+    locale = language
+    if not locale or locale == "auto":
+        locale = (environment.get("LC_ALL") or environment.get("LC_MESSAGES")
+                  or environment.get("LANG") or "en")
+    defaults = _PHOTOSHOP_WHEEL_PT if locale.lower().startswith("pt") else _PHOTOSHOP_WHEEL_EN
+    return [{"label": label, "shortcut": shortcut} for label, shortcut in defaults]
 
 DEFAULT_CFG = {
     "language": "auto",
@@ -37,9 +59,8 @@ DEFAULT_CFG = {
     "scrollHorizontalSensitivity": 1.0,
     "toggleShortcut": "Ctrl+Alt+Shift+T",
     "resetShortcut": "Ctrl+Alt+Shift+R",
-    # Radial shortcut wheel: label + key chord per slot. The list grows as the
-    # person adds items; empty = the wheel is off.
-    "wheelSlots": [],
+    # Radial shortcut wheel: editable Photoshop-style starting items.
+    "wheelSlots": photoshop_wheel_slots(),
     "calibrated": False,
 }
 LEGACY_KEYS = ("region",)
@@ -86,8 +107,9 @@ def load_cfg():
                     config[config_key] = user_config[config_key]
         except Exception as error:
             print(f"invalid config: {error}", file=sys.stderr)
-    else:
-        save_cfg(config)
+    if "wheelSlots" not in user_config:
+        config["wheelSlots"] = photoshop_wheel_slots(
+            config.get("language", "auto"))
     screen_area = config["screen"]
     for start, end in (("x0", "x1"), ("y0", "y1")):
         screen_area[start], screen_area[end] = (
@@ -105,6 +127,8 @@ def load_cfg():
         if config[name] not in ("vertical", "horizontal"):
             config[name] = PHOTOSHOP_NAVIGATION[name]
     config["wheelSlots"] = normalize_wheel_slots(config.get("wheelSlots"))
+    if not CFG_PATH.exists():
+        save_cfg(config)
     return config
 
 

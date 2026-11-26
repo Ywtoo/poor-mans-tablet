@@ -8,19 +8,148 @@ APP_ID="io.github.ywtoo.PoorMansTablet.Config"
 ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
 DESKTOP_DIR="$HOME/.local/share/applications"
 
-if ! python3 -c "import evdev" 2>/dev/null; then
-  echo "missing python3-evdev — install it first (see requirements.txt)" >&2
-  exit 1
-fi
+detect_session_type() {
+  local session="${XDG_SESSION_TYPE:-}"
+  if [ -z "$session" ]; then
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+      session=wayland
+    elif [ -n "${DISPLAY:-}" ]; then
+      session=x11
+    fi
+  fi
+  printf '%s' "${session,,}"
+}
 
-# Dependencies the code imports beyond evdev: without them the app only half
-# works (misaligned pointer / no resident service and no overlay).
-missing=""
-python3 -c "import Xlib.display" 2>/dev/null || missing+=" python3-xlib"
-python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('Gdk','3.0'); gi.require_version('GdkPixbuf','2.0'); from gi.repository import Gtk, Gdk, GdkPixbuf" 2>/dev/null || missing+=" PyGObject+GTK3 (python3-gobject/gtk3)"
-python3 -c "import cairo" 2>/dev/null || missing+=" pycairo (python3-cairo/python-cairo)"
-[ -n "$missing" ] && echo "WARNING: missing:$missing — mapping may fall back to 1920x1080 and the 'run' service (hotkey + overlay) will not start." >&2
-command -v notify-send >/dev/null || echo "WARNING: notify-send missing (libnotify) — you will not see any on/off message." >&2
+. /etc/os-release
+DISTRO_NAME="${PRETTY_NAME:-${ID:-Linux}}"
+SESSION_TYPE="$(detect_session_type)"
+PACKAGE_MANAGER=""
+XWAYLAND_PACKAGE=""
+RUNTIME_PACKAGES=()
+case " ${ID:-} ${ID_LIKE:-} " in
+  *fedora*|*rhel*)
+    PACKAGE_MANAGER=dnf
+    XWAYLAND_PACKAGE=xorg-x11-server-Xwayland
+    RUNTIME_PACKAGES=(python3-evdev python3-xlib python3-gobject gtk3 libnotify python3-cairo)
+    ;;
+  *debian*|*ubuntu*)
+    PACKAGE_MANAGER=apt
+    XWAYLAND_PACKAGE=xwayland
+    RUNTIME_PACKAGES=(python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 python3-cairo python3-gi-cairo libnotify-bin)
+    ;;
+  *arch*)
+    PACKAGE_MANAGER=pacman
+    XWAYLAND_PACKAGE=xorg-xwayland
+    RUNTIME_PACKAGES=(python-evdev python-xlib python-gobject gtk3 python-cairo libnotify)
+    ;;
+esac
+echo "Detected system: $DISTRO_NAME (${SESSION_TYPE:-session not detected})."
+
+ask_to_install() {
+  local what answer
+  what="$1"
+  if [ ! -r /dev/tty ]; then
+    echo "No terminal available to ask; you can install $what later."
+    return 1
+  fi
+  printf 'Install %s now? [y/N] ' "$what" >/dev/tty
+  if ! read -r answer </dev/tty; then
+    return 1
+  fi
+  case "${answer,,}" in
+    y|yes|s|sim) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+install_system_packages() {
+  local -a install_command
+  case "$PACKAGE_MANAGER" in
+    dnf) install_command=(dnf install "$@") ;;
+    apt) install_command=(apt install "$@") ;;
+    pacman) install_command=(pacman -S --needed "$@") ;;
+    *)
+      echo "No automatic package command is configured for this distribution."
+      return 1
+      ;;
+  esac
+  if [ "$(id -u)" -ne 0 ]; then
+    if ! command -v sudo >/dev/null 2>&1; then
+      echo "sudo is unavailable; install these packages manually: $*"
+      return 1
+    fi
+    install_command=(sudo "${install_command[@]}")
+  fi
+  "${install_command[@]}"
+}
+
+check_python_dependencies() {
+  local missing
+  missing=""
+  python3 -c "import evdev" 2>/dev/null || missing+=" python3-evdev"
+  python3 -c "import Xlib.display" 2>/dev/null || missing+=" python3-xlib"
+  python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('Gdk','3.0'); gi.require_version('GdkPixbuf','2.0'); from gi.repository import Gtk, Gdk, GdkPixbuf" 2>/dev/null || missing+=" PyGObject+GTK3"
+  python3 -c "import cairo" 2>/dev/null || missing+=" pycairo"
+  command -v notify-send >/dev/null 2>&1 || missing+=" libnotify"
+
+  if [ -n "$missing" ]; then
+    echo "Missing Python/runtime dependencies:$missing"
+    if [ -z "$PACKAGE_MANAGER" ]; then
+      echo "Install the matching packages listed in requirements.txt, then rerun setup."
+    elif ask_to_install "the Python/runtime dependencies"; then
+      if ! install_system_packages "${RUNTIME_PACKAGES[@]}"; then
+        echo "Package installation failed; you can install the dependencies manually."
+      fi
+    else
+      echo "Skipping Python/runtime dependency installation."
+    fi
+  fi
+
+  if ! python3 -c "import evdev" 2>/dev/null; then
+    echo "ERROR: python3-evdev is required; install it and rerun setup." >&2
+    exit 1
+  fi
+  python3 -c "import Xlib.display" 2>/dev/null || echo "WARNING: python3-xlib missing — screen mapping may fall back to 1920x1080." >&2
+  python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('Gdk','3.0'); gi.require_version('GdkPixbuf','2.0'); from gi.repository import Gtk, Gdk, GdkPixbuf" 2>/dev/null || echo "WARNING: PyGObject/GTK3 missing — the service and settings window will not start." >&2
+  python3 -c "import cairo" 2>/dev/null || echo "WARNING: pycairo missing — the click-through area guide will not start." >&2
+  command -v notify-send >/dev/null || echo "WARNING: libnotify missing — you will not see any on/off message." >&2
+}
+
+check_xwayland() {
+  if [ "$SESSION_TYPE" = x11 ]; then
+    echo "X11 session detected; XWayland is not needed."
+    return
+  fi
+  if [ "$SESSION_TYPE" != wayland ]; then
+    echo "Could not confirm a Wayland session; skipping the optional XWayland check."
+    return
+  fi
+  if command -v Xwayland >/dev/null 2>&1; then
+    echo "Wayland session detected; XWayland is already installed."
+    return
+  fi
+  echo "Wayland session detected, but XWayland is missing; the visual area guide will not appear."
+  if [ -z "$XWAYLAND_PACKAGE" ]; then
+    echo "Install the XWayland package through your distribution's package manager if you want the guide."
+    return
+  fi
+  if ask_to_install "XWayland ($XWAYLAND_PACKAGE)"; then
+    if install_system_packages "$XWAYLAND_PACKAGE"; then
+      if command -v Xwayland >/dev/null 2>&1; then
+        echo "XWayland installed. If the guide does not appear, sign out and back in."
+      else
+        echo "Package command completed, but Xwayland is still not on PATH."
+      fi
+    else
+      echo "XWayland was not installed; the tablet can still run without the guide."
+    fi
+  else
+    echo "Skipping XWayland installation; the tablet can still run without the guide."
+  fi
+}
+
+check_python_dependencies
+check_xwayland
 
 # Only overwrite launchers this project owns. The hyphen spelling also matches
 # launchers from before the `tt` -> `poor_mans_tablet` rename, so upgrading from

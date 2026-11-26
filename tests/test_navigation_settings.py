@@ -22,6 +22,19 @@ class NavigationPreferences(unittest.TestCase):
         config = self.load({})
         for key, value in settings.PHOTOSHOP_NAVIGATION.items():
             self.assertEqual(config[key], value)
+        self.assertEqual(
+            [slot["shortcut"] for slot in config["wheelSlots"]],
+            ["X", "E", "B", "I", "C", "L", "M"])
+
+    def test_default_wheel_labels_follow_selected_language(self):
+        config = self.load({"language": "pt_BR"})
+        self.assertEqual(config["wheelSlots"][1]["label"], "Borracha")
+        self.assertEqual(config["wheelSlots"][3]["label"], "Conta-gotas")
+        english = self.load({"language": "en"})
+        self.assertEqual(english["wheelSlots"][1]["label"], "Eraser")
+
+    def test_explicit_empty_wheel_remains_empty(self):
+        self.assertEqual(self.load({"wheelSlots": []})["wheelSlots"], [])
 
     def test_legacy_saved_horizontal_binding_keeps_native_wheel(self):
         config = self.load({"scrollHorizontalModifier": "Shift", "zoomModifier": "Ctrl"})

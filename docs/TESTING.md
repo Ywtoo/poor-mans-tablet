@@ -42,8 +42,8 @@ commit.)
 Known limits are written as tests (`test_documented_limitation_*`), so a
 documented weakness is also an executed one.
 
-The click-through behavior also has an opt-in integration test on a real X11
-or XWayland session:
+The click-through behavior also has an opt-in integration test on an X11 session
+or a Wayland session with XWayland available:
 
 ```
 python3 tests/test_overlay_input.py --x11

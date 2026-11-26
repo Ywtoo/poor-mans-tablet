@@ -13,7 +13,7 @@ from poor_mans_tablet.core.update import (RELEASES_URL, check_releases,
 from poor_mans_tablet.core.config import (FULL_SCREEN_AREA,
                                            PHOTOSHOP_NAVIGATION, load_cfg,
                                            normalize_wheel_slots, reset_area,
-                                           save_cfg)
+                                           photoshop_wheel_slots, save_cfg)
 from poor_mans_tablet.ui.bindings import (DEFAULT_BINDINGS, HELD_BINDINGS,
                                           OPTIONAL_BINDINGS, SCROLL_BINDINGS,
                                           readable_key_name)
@@ -143,6 +143,7 @@ class SettingsWindow(SettingsPagesMixin, WheelSettingsMixin, Gtk.ApplicationWind
                 self.binding_buttons[name].set_label(self.binding_label(name))
             elif name in self.scroll_wheel_combos:
                 self.scroll_wheel_combos[name].set_active_id(value)
+        self.replace_wheel_slots(photoshop_wheel_slots(self.language))
         self.message.set_text(self.tr("Padrão Photoshop preparado. Salve para aplicar."))
 
     def refresh_devices(self):

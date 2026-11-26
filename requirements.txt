@@ -1,12 +1,12 @@
 # Runtime dependencies of poor-mans-tablet.
 #
-# The app runs on the SYSTEM Python: install.sh only copies the files into
-# ~/.local/lib/poor-mans-tablet, it creates no venv and packages nothing. Prefer
-# your distro's packages (they ship the already-compiled native bindings):
+# The app runs on the SYSTEM Python: install.sh creates no venv. On Fedora/RHEL,
+# Debian/Ubuntu and Arch, it offers to install missing system packages with the
+# distro package manager. These commands are the manual alternative:
 #
-#   Fedora/Nobara:  sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
-#   Debian/Ubuntu:  sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 libnotify-bin
-#   Arch:           sudo pacman -S python-evdev python-xlib python-gobject gtk3 libnotify
+#   Fedora/Nobara:  sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify python3-cairo
+#   Debian/Ubuntu:  sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 python3-cairo python3-gi-cairo libnotify-bin
+#   Arch:           sudo pacman -S python-evdev python-xlib python-gobject gtk3 python-cairo libnotify
 #
 # (gtk3 is not optional: the Gtk-3.0/Gdk-3.0/GdkX11-3.0 typelibs the overlay
 #  asks for come from it. On Fedora the PyGObject package is python3-gobject —

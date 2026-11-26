@@ -5,14 +5,24 @@ positioning over a rectangle of the screen, with two-finger scroll, pinch zoom,
 hand-drawn strokes and undo — on **Wayland or X11**, without buying a tablet.
 
 <p align="center">
-  <a href="https://github.com/Ywtoo/poor-mans-tablet/releases"><img src="https://img.shields.io/github/v/release/Ywtoo/poor-mans-tablet?style=flat-square" alt="Release"></a>
-  <img src="https://img.shields.io/badge/status-beta-orange?style=flat-square" alt="Status: beta">
-  <img src="https://img.shields.io/github/license/Ywtoo/poor-mans-tablet?style=flat-square" alt="License">
-  <img src="https://img.shields.io/badge/python-3-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3">
-  <img src="https://img.shields.io/badge/platform-Linux%20(Wayland%20%2B%20X11)-blue?style=flat-square" alt="Linux">
+  <a href="https://github.com/Ywtoo/poor-mans-tablet/releases"><img src="https://img.shields.io/github/v/release/Ywtoo/poor-mans-tablet?style=for-the-badge" alt="Release"></a>
+  <img src="https://img.shields.io/badge/status-beta-orange?style=for-the-badge" alt="Status: beta">
+  <img src="https://img.shields.io/github/license/Ywtoo/poor-mans-tablet?style=for-the-badge" alt="License">
+  <img src="https://img.shields.io/badge/python-3-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3">
+  <img src="https://img.shields.io/badge/platform-Linux%20(Wayland%20%2B%20X11)-blue?style=for-the-badge" alt="Linux">
 </p>
 
 <p align="center">🇧🇷 Ler em Português → <a href="README.pt-BR.md">README.pt-BR.md</a></p>
+
+## See it in action
+
+Draw in PhotoCraft using the touchpad. The app result and the hand gesture are
+shown side by side.
+
+<table><tr><th>PhotoCraft screen</th><th>Touchpad gesture</th></tr><tr>
+<td><img src="media/demos/screen-draw.gif" width="360" alt="A stroke drawn in PhotoCraft"></td>
+<td><img src="media/demos/gesture-draw.gif" width="360" alt="Hand drawing with the touchpad"></td>
+</tr></table>
 
 ## Why this exists
 
@@ -47,34 +57,79 @@ One hotkey switches the pad between normal touchpad and tablet. In tablet mode:
 | <img src="docs/assets/gestures/animated/exit.gif" width="84" height="48" alt="Four fingers touching together"> | **4 fingers touching together** | Emergency stop: end the tablet session. |
 | <img src="docs/assets/gestures/animated/reset.gif" width="84" height="48" alt="Reset the mapped area to the full screen"> | **Reset button or keyboard shortcut** | Restore the full-screen area; Ctrl+Alt+Shift+R by default. |
 
-The pad's **right button** can also provide momentary eraser/right-button input
-while drawing, depending on the focused app.
+## Install
 
-For a drawing stroke, the initiating finger owns the contact sequence and extra
-contacts are ignored, preventing a palm from starting scroll or zoom. This also
-applies to double-tap-and-hold drawing. With CapsLock or double-tap drawing,
-other contacts are recognized again as soon as the drawing finger lifts.
+Download the latest `poor-mans-tablet-<version>.tar.gz` from the
+[releases page](https://github.com/Ywtoo/poor-mans-tablet/releases), extract it,
+and run:
 
-With **CapsLock on**, one finger draws until it lifts; CapsLock itself stays on
-until toggled off. The configured drawing key (Shift by default) is momentary:
-hold it with one finger on the pad to draw, then release it to return to pointer
-movement, even if the finger stays down. Contacts after a Shift stroke remain
-suppressed until all fingers have lifted.
+```sh
+tar -xzf poor-mans-tablet-*.tar.gz
+cd poor-mans-tablet-*
+./scripts/setup.sh
+```
 
-The 4-finger gesture is handled inside the tablet session, so it cannot respond
-if that process stops processing input.
+Or install from a checkout:
 
-`Ctrl+Alt+Shift+T` toggles; `Ctrl+Alt+Shift+R` resets the area to full size by
-default. Both shortcuts can be changed in settings. The area is sized and moved
-by the 3-finger gesture above, nothing else: there is no
-drag-a-rectangle picker. While the tablet is ON the physical pad stops
-responding, because the daemon holds it exclusively (`EVIOCGRAB`) so libinput
-cannot fight the gestures. While ON, GNOME/Plasma gestures, other gesture
-managers and apps expecting direct multitouch from the pad do not receive it.
-This app's own scroll and zoom still work through its simulated wheel and keys;
-native touchpad gestures return when the tablet is OFF. The transparent overlay
-shows a subtle outline of the mapped area and every active contact in its
-minimap, with no text or tint over the app.
+```sh
+git clone https://github.com/Ywtoo/poor-mans-tablet.git
+cd poor-mans-tablet
+make setup
+```
+
+The setup script asks for your password only if it needs to configure `uinput`
+and the `input` group. It checks dependencies and offers to install missing
+packages; on Wayland, it also offers XWayland if needed. Then open
+`poor-mans-tablet-config`; `Ctrl+Alt+Shift+T` toggles the tablet. See
+[docs/USAGE.md](docs/USAGE.md) for dependency alternatives and detailed settings.
+
+## Settings and demos
+
+<p align="center"><img src="media/config.png" width="720" alt="Settings window in dark mode"></p>
+
+Each example pairs a PhotoCraft screen recording with the hand gesture on the
+touchpad. The hand videos keep their original framing; the screen recording
+shows the result of the gesture.
+
+### Moving and resizing the mapped area
+
+The three-finger gesture moves and resizes the mapped area.
+
+<table><tr><th>PhotoCraft screen</th><th>Touchpad gesture</th></tr><tr>
+<td><img src="media/demos/screen-area.gif" width="360" alt="The mapped area being resized"></td>
+<td><img src="media/demos/gesture-area.gif" width="360" alt="Hand moving and resizing the mapped area on the touchpad"></td>
+</tr></table>
+
+### Turning the tablet on and off
+
+The gesture switches between tablet mode and the normal touchpad.
+
+<table><tr><th>PhotoCraft screen</th><th>Touchpad gesture</th></tr><tr>
+<td><img src="media/demos/screen-power.gif" width="360" alt="Tablet mode switching on and off"></td>
+<td><img src="media/demos/gesture-power.gif" width="360" alt="The on and off gesture on the touchpad"></td>
+</tr></table>
+
+### Scrolling and zooming
+
+Two fingers control navigation and zoom in the app.
+
+<table><tr><th>PhotoCraft screen</th><th>Touchpad gesture</th></tr><tr>
+<td><img src="media/demos/screen-navigation.gif" width="360" alt="The drawing being zoomed and navigated in PhotoCraft"></td>
+<td><img src="media/demos/gesture-navigation.gif" width="360" alt="Two-finger navigation gesture on the touchpad"></td>
+</tr></table>
+
+### Shortcut wheel
+
+Hold one finger at a corner, choose a tool with the other, then lift to send
+the configured shortcut.
+
+<table><tr><th>PhotoCraft screen</th><th>Touchpad gesture</th></tr><tr>
+<td><img src="media/demos/screen-wheel.gif" width="360" alt="Shortcut wheel open in PhotoCraft"></td>
+<td><img src="media/demos/gesture-wheel.gif" width="360" alt="Hand selecting a wheel sector on the touchpad"></td>
+</tr></table>
+
+For palm handling, button behaviour, gesture details, settings and service
+permissions, see the [usage guide](docs/USAGE.md).
 
 ## How it works
 
@@ -87,79 +142,6 @@ userspace: no kernel module, no compositor patch, no libinput fork.
 How each gesture is decided, the pinch's Ctrl timing, the process model, the
 modules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Install
-
-Download `poor-mans-tablet-<version>.tar.gz` from the
-[releases page](https://github.com/Ywtoo/poor-mans-tablet/releases), then:
-
-```
-tar -xzf poor-mans-tablet-*.tar.gz
-cd poor-mans-tablet-*
-
-# Fedora / Nobara
-sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
-# Debian / Ubuntu
-sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 libnotify-bin
-# Arch
-sudo pacman -S python-evdev python-xlib python-gobject gtk3 libnotify
-
-./scripts/setup.sh                  # asks for the root password once
-```
-
-That is the whole install: the script checks the dependencies, loads/persists
-the `uinput` module, adds you to the `input` group, opens `/dev/uinput`, copies
-the package to `~/.local/lib/poor-mans-tablet`, creates the launchers, the menu
-entry and the user service. The `input` group only takes effect on a new login;
-until then `scripts/install.sh` routes the service through `sg input`, so the tablet
-works immediately. `python3-evdev` is the only dependency the installer cannot
-work without; it names anything else missing instead of half-installing.
-
-Then `poor-mans-tablet toggle`, or `Ctrl+Alt+Shift+T` once the user service is
-up (`systemctl --user status poor-mans-tablet`).
-
-### From a git checkout
-
-```
-git clone https://github.com/Ywtoo/poor-mans-tablet.git
-cd poor-mans-tablet
-make setup                          # or ./scripts/setup.sh
-```
-
-The installer also adds **Poor Man's Tablet** to the applications menu and
-provides `poor-mans-tablet-config` to open the settings window. It shows the
-detected pad and screen resolution, previews every gesture, edits the keyboard
-bindings, resets the area to full screen, and toggles the tablet. CapsLock stays
-available for drawing but is not listed as an editable shortcut.
-
-Settings are split into four tabs — **Gestures and shortcuts**, **Shortcut
-wheel**, **Screen and device** and **About** — so the list of gestures is not
-mixed with the wheel items. The on/off switch and the language selector stay in
-the header, and **Save and apply shortcuts** sits in a bar below every tab.
-**About** shows the installed version and checks GitHub Releases for updates.
-
-The vertical and horizontal scroll rows each have an independent **sensitivity
-slider** and an optional key selector. CapsLock is shown beside the drawing key.
-The interface has a **Português / English** selector and remembers your choice.
-The initial navigation preset uses Photoshop-style wheel bindings: plain wheel
-for vertical scroll, **Ctrl + wheel** for horizontal scroll and **Alt + wheel**
-for zoom. The wheel axis sent to the app is selectable; **Photoshop defaults**
-restores these bindings without changing scroll sensitivity.
-
-### Maintainer: build the tarball
-
-```
-make package                        # dist/poor-mans-tablet-v0.1.0.tar.gz + .sha256
-```
-
-The archive contains the package, the art and the scripts, so the other machine
-needs neither git nor a compiler. Publish it as a GitHub Release with the asset
-named exactly `poor-mans-tablet-<tag>.tar.gz`; `poor-mans-tablet update` checks
-the SHA-256 that GitHub reports for the asset.
-
-This is a plain Python package, not a PyInstaller binary: GTK, PyGObject, evdev
-and Xlib stay distro packages. Bundling them would not remove the root step
-(uinput and the `input` group cannot be installed from user space).
-
 ## Use
 
 ```
@@ -170,18 +152,9 @@ poor-mans-tablet update       # fetch and install the newest release
 poor-mans-tablet update --check   # only ask whether a release is newer
 ```
 
-Config is `~/.config/poor-mans-tablet.json` — the mapped area is the `screen`
-key, in screen fractions, so it survives a reboot and you can edit it by hand.
-Logs are under `$XDG_RUNTIME_DIR/poor-mans-tablet/`. `./scripts/update.sh` pulls and
-reinstalls, `./scripts/update.sh --check` only says how far behind you are, and
-`./scripts/uninstall.sh` removes everything (`--purge` also the config).
-
-A tarball install updates itself from GitHub Releases: `poor-mans-tablet update`
-downloads `poor-mans-tablet-<tag>.tar.gz`, checks the SHA-256 published with the
-release and runs its installer. Settings → **About** shows the installed version
-and has **Check for updates** / **Download and install update**. A git checkout
-keeps using `./scripts/update.sh`, which pulls and reinstalls. The update check
-needs the repository to be public and to have at least one published release.
+An installed release can update from the command line or the **About** tab. For
+a source checkout, use `./scripts/update.sh`. Configuration, logs and removal
+instructions are in the [usage guide](docs/USAGE.md).
 
 The resident service, the D-Bus interface (`Toggle`/`Status`), the permission
 bridge and the restart rules: [docs/OPERATIONS.md](docs/OPERATIONS.md).
@@ -214,39 +187,25 @@ outside KDE, and any second physical touchpad.
   draw with the arrow cursor; GIMP: paint on click).
 - **Zoom sends the configured modifier + wheel** (Alt by default); match that
   binding to the focused app in settings.
-- **The overlay needs an X connection** (X11 or XWayland). With no X server at all
-  there is no area guide: the daemon stops trying after three exits and the tablet
-  keeps working.
+- **The overlay needs an X server connection.** Linux desktop sessions normally
+  use X11 or Wayland; a headless setup may use neither. In Wayland, this guide
+  relies on XWayland, an X11 compatibility server that the compositor usually
+  starts. XWayland is not a separate session and may be absent or disabled.
+  Without an X connection there is no area guide; the tablet itself keeps working.
 
-**Next**, in the order that would help most: testing on other touchpads and
-desktops (that is what the beta label is for), per-monitor mapping for
-multi-screen, and official `.deb`/`.rpm` packages once the beta settles.
+## Suggestions and bug reports
+
+Found a bug, want a new feature, or have a change you think is necessary? Open an
+[issue on GitHub](https://github.com/Ywtoo/poor-mans-tablet/issues). Include your
+Linux distribution, desktop and session (X11 or Wayland), touchpad model, steps
+to reproduce the problem, and what you expected to happen.
 
 ## Security
 
-- **One root step, once.** `scripts/root_setup.sh` loads and persists the `uinput` module,
-  adds your user to the `input` group and installs a udev rule for `/dev/uinput`.
-  `scripts/uninstall.sh` leaves that side alone on purpose and prints how to undo it.
-- **The `input` group is broad.** Any process running as you can then read every
-  input device — every keyboard, including anything you type elsewhere. It is the
-  standard way to use evdev without root; understand what you are granting.
-- **Exclusive grab of the pad while ON** (`EVIOCGRAB`): nothing else, libinput
-  included, sees the touchpad until the tablet is off.
-- **It sends keystrokes to the focused app** — the configured shortcut for the
-  undo tap and a held zoom modifier during pinching. That is not a side effect, it is how scroll, zoom and
-  undo work with your hands on the pad.
-- **It reads your own settings and state:** the system scroll direction, and
-  `/sys/class/leds/input*::capslock/brightness` for CapsLock.
-- **No network, no telemetry, no secrets.** Everything is local: config in
-  `~/.config/poor-mans-tablet.json`, logs under `$XDG_RUNTIME_DIR`.
-
-## Related projects
-
-Other takes on exposing touchpad input as a usable device: **abstouch-nux**
-(absolute input devices on Wayland) and the kernel's own tablet drivers
-(`wacom_uart`, `hid-wacom`) for real hardware. This borrows nothing from them —
-the gesture layer is the specific part — but they are worth reading before you
-decide what you need.
+The one-time setup changes input-device permissions. The app processes input
+locally and sends configured shortcuts to the focused app; it uses no network or
+telemetry. See [docs/USAGE.md](docs/USAGE.md) for the permission and device-access
+details.
 
 ## Testing
 
@@ -259,7 +218,7 @@ are covered by decisions, not by screenshots, and known limits are written as
 tests. The per-file inventory and the fake pads for the manual end-to-end pass are
 in [docs/TESTING.md](docs/TESTING.md).
 
-The overlay also has an opt-in graphical test on X11 or XWayland:
+The overlay also has an opt-in graphical test on X11 or Wayland with XWayland:
 
 ```sh
 python3 tests/test_overlay_input.py --x11
@@ -273,15 +232,21 @@ through to the applications underneath.
 - [docs/LEITURA-DO-CODIGO.md](docs/LEITURA-DO-CODIGO.md) — code-reading guide in Portuguese
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — process model, modules, layout, requirements
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — service, D-Bus, permissions, logs, update, uninstall
+- [docs/USAGE.md](docs/USAGE.md) — detailed gestures, settings, dependencies and permissions
+- [docs/MAINTAINING.md](docs/MAINTAINING.md) — packaging and publishing a release
 - [docs/TESTING.md](docs/TESTING.md) — test inventory and manual tools
 - [CHANGELOG.md](CHANGELOG.md) — what is in each release
-- [media/README.md](media/README.md) — the demo clips, once recorded
+- [media/README.md](media/README.md) — optional real-screen demo recordings
 
 ## Support
 
-The project is free and stays free. If it saved you from buying a tablet, you
-can buy me a coffee at [ko-fi.com/ywtoo](https://ko-fi.com/ywtoo) — no features
-are locked behind it.
+Want to help me maintain my projects, fix bugs and add new features? You can buy
+me a snack:
+
+<p><a href="https://ko-fi.com/ywtoo"><img src="https://img.shields.io/badge/Buy%20me%20a-snack-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Buy me a snack on Ko-fi"></a></p>
+
+The project stays free, and no features are locked behind support. For bugs or
+feature ideas, open an [issue](https://github.com/Ywtoo/poor-mans-tablet/issues).
 
 ## Author
 

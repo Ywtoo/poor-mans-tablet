@@ -44,6 +44,20 @@ class WheelModel:
         del self.labels[index]
         self.bindings.pop(name, None)
 
+    def move(self, name, offset):
+        """Move a slot while keeping its label and shortcut attached to it."""
+        if name not in self.names:
+            return False
+        old_index = self.names.index(name)
+        new_index = max(0, min(len(self.names) - 1, old_index + offset))
+        if new_index == old_index:
+            return False
+        name = self.names.pop(old_index)
+        label = self.labels.pop(old_index)
+        self.names.insert(new_index, name)
+        self.labels.insert(new_index, label)
+        return True
+
     def slots(self):
         return [{"label": self.labels[index],
                  "shortcut": self.bindings.get(name, "")}

@@ -6,14 +6,24 @@ pinça, traço desenhado à mão e desfazer — no **Wayland ou no X11**, sem co
 uma mesa.
 
 <p align="center">
-  <a href="https://github.com/Ywtoo/poor-mans-tablet/releases"><img src="https://img.shields.io/github/v/release/Ywtoo/poor-mans-tablet?style=flat-square" alt="Release"></a>
-  <img src="https://img.shields.io/badge/status-beta-orange?style=flat-square" alt="Status: beta">
-  <img src="https://img.shields.io/github/license/Ywtoo/poor-mans-tablet?style=flat-square" alt="Licença">
-  <img src="https://img.shields.io/badge/python-3-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3">
-  <img src="https://img.shields.io/badge/platform-Linux%20(Wayland%20%2B%20X11)-blue?style=flat-square" alt="Linux">
+  <a href="https://github.com/Ywtoo/poor-mans-tablet/releases"><img src="https://img.shields.io/github/v/release/Ywtoo/poor-mans-tablet?style=for-the-badge" alt="Release"></a>
+  <img src="https://img.shields.io/badge/status-beta-orange?style=for-the-badge" alt="Status: beta">
+  <img src="https://img.shields.io/github/license/Ywtoo/poor-mans-tablet?style=for-the-badge" alt="Licença">
+  <img src="https://img.shields.io/badge/python-3-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3">
+  <img src="https://img.shields.io/badge/platform-Linux%20(Wayland%20%2B%20X11)-blue?style=for-the-badge" alt="Linux">
 </p>
 
 <p align="center">🇺🇸 Read in English → <a href="README.md">README.md</a></p>
+
+## Veja em ação
+
+Desenhe no PhotoCraft usando o touchpad. O resultado no aplicativo e o gesto da
+mão aparecem lado a lado.
+
+<table><tr><th>Tela no PhotoCraft</th><th>Gesto no touchpad</th></tr><tr>
+<td><img src="media/demos/screen-draw.gif" width="360" alt="Traço desenhado no PhotoCraft"></td>
+<td><img src="media/demos/gesture-draw.gif" width="360" alt="Mão desenhando pelo touchpad"></td>
+</tr></table>
 
 ## Por que isto existe
 
@@ -48,34 +58,80 @@ Um atalho troca o pad entre touchpad normal e mesa. No modo mesa:
 | <img src="docs/assets/gestures/animated/exit.gif" width="84" height="48" alt="Quatro dedos encostando juntos"> | **4 dedos encostando juntos** | Desligar de emergência: encerrar a sessão da mesa. |
 | <img src="docs/assets/gestures/animated/reset.gif" width="84" height="48" alt="Restaurar a área para a tela toda"> | **Botão de reset ou atalho do teclado** | Restaurar a área para a tela toda; Ctrl+Alt+Shift+R por padrão. |
 
-O **botão direito do pad** também permite o uso momentâneo da borracha/botão
-direito durante o desenho, conforme o aplicativo em foco.
+## Instalação
 
-Durante um traço, o dedo que iniciou a escrita é acompanhado e os contatos extras
-são ignorados para evitar que a palma inicie rolagem ou zoom. Isso também vale
-para o desenho iniciado por dois toques. Com CapsLock ou toque duplo, os outros
-contatos voltam a ser reconhecidos assim que o dedo que desenha levanta.
+Baixe a versão mais recente de `poor-mans-tablet-<versão>.tar.gz` na
+[página de releases](https://github.com/Ywtoo/poor-mans-tablet/releases), extraia
+o arquivo e rode:
 
-Com o **CapsLock ativo**, um dedo desenha até levantar; o CapsLock continua ligado
-até ser desativado. A tecla de desenho configurada (Shift por padrão) é
-momentânea: segure-a com um dedo no touchpad para desenhar e solte-a para voltar
-a mover o ponteiro, mesmo que o dedo continue apoiado. Depois de um traço com
-Shift, os contatos continuam ignorados até todos os dedos levantarem.
+```sh
+tar -xzf poor-mans-tablet-*.tar.gz
+cd poor-mans-tablet-*
+./scripts/setup.sh
+```
 
-O gesto de 4 dedos é tratado dentro da sessão da mesa; ele não consegue responder
-se esse processo parar de ler as entradas.
+Ou instale a partir de um checkout:
 
-Por padrão, `Ctrl+Alt+Shift+T` liga/desliga e `Ctrl+Alt+Shift+R` restaura a área;
-os dois atalhos podem ser alterados nas configurações. A área se ajusta só pelo
-gesto de 3 dedos acima: não há seletor de área
-arrastando um retângulo. Com a mesa ON o touchpad físico para de responder,
-porque o daemon o segura em modo exclusivo (`EVIOCGRAB`) para o libinput não
-brigar com os gestos. Com a mesa ligada, gestos do GNOME/Plasma, outros
-gerenciadores e aplicativos que dependem do multitouch direto do pad não recebem
-esses toques. A rolagem e o zoom deste app continuam via roda e teclas simuladas;
-os gestos nativos voltam quando a mesa está desligada. O overlay transparente
-mostra a borda discreta da área e todos os contatos ativos no minimapa, sem texto
-nem tonalidade sobre o aplicativo.
+```sh
+git clone https://github.com/Ywtoo/poor-mans-tablet.git
+cd poor-mans-tablet
+make setup
+```
+
+O setup pede sua senha somente se precisar configurar `uinput` e o grupo `input`.
+Ele verifica as dependências e oferece instalar os pacotes ausentes; no Wayland,
+também oferece instalar o XWayland se necessário. Depois, abra
+`poor-mans-tablet-config`; `Ctrl+Alt+Shift+T` liga e desliga a mesa. Veja
+[docs/USAGE.md](docs/USAGE.md) para alternativas de dependências e detalhes das
+configurações.
+
+## Configuração e demonstrações
+
+<p align="center"><img src="media/config.png" width="720" alt="Tela de configurações em tema escuro"></p>
+
+Os exemplos abaixo mostram a gravação do PhotoCraft ao lado da mão no touchpad.
+Os vídeos da mão mantêm o enquadramento original; a gravação da tela mostra o
+resultado do gesto.
+
+### Mover e redimensionar a área
+
+O gesto de três dedos move e ajusta o tamanho da área mapeada.
+
+<table><tr><th>Tela no PhotoCraft</th><th>Gesto no touchpad</th></tr><tr>
+<td><img src="media/demos/screen-area.gif" width="360" alt="Área mapeada sendo redimensionada"></td>
+<td><img src="media/demos/gesture-area.gif" width="360" alt="Mão movendo e redimensionando a área no touchpad"></td>
+</tr></table>
+
+### Ligar e desligar
+
+O gesto alterna entre o modo mesa e o touchpad normal.
+
+<table><tr><th>Tela no PhotoCraft</th><th>Gesto no touchpad</th></tr><tr>
+<td><img src="media/demos/screen-power.gif" width="360" alt="Modo mesa sendo ligado e desligado"></td>
+<td><img src="media/demos/gesture-power.gif" width="360" alt="Gesto de ligar e desligar no touchpad"></td>
+</tr></table>
+
+### Rolagem e zoom
+
+Dois dedos controlam a navegação e o zoom no aplicativo.
+
+<table><tr><th>Tela no PhotoCraft</th><th>Gesto no touchpad</th></tr><tr>
+<td><img src="media/demos/screen-navigation.gif" width="360" alt="Desenho ampliado e navegado no PhotoCraft"></td>
+<td><img src="media/demos/gesture-navigation.gif" width="360" alt="Gesto de navegação com dois dedos no touchpad"></td>
+</tr></table>
+
+### Roda de atalhos
+
+Segure um dedo no canto, escolha uma ferramenta com o outro e solte para enviar
+o atalho configurado.
+
+<table><tr><th>Tela no PhotoCraft</th><th>Gesto no touchpad</th></tr><tr>
+<td><img src="media/demos/screen-wheel.gif" width="360" alt="Roda de atalhos aberta no PhotoCraft"></td>
+<td><img src="media/demos/gesture-wheel.gif" width="360" alt="Mão selecionando um setor da roda no touchpad"></td>
+</tr></table>
+
+Para detalhes dos gestos, tratamento de palmas, botões, configurações e permissões
+do serviço, veja o [guia de uso](docs/USAGE.md).
 
 ## Como funciona
 
@@ -88,81 +144,6 @@ sem patch de compositor, sem fork do libinput.
 Como cada gesto é decidido, o tempo do Ctrl na pinça, o modelo de processos e os
 módulos: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (em inglês).
 
-## Instalação
-
-Baixe `poor-mans-tablet-<versão>.tar.gz` na
-[página de releases](https://github.com/Ywtoo/poor-mans-tablet/releases) e rode:
-
-```
-tar -xzf poor-mans-tablet-*.tar.gz
-cd poor-mans-tablet-*
-
-# Fedora / Nobara
-sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
-# Debian / Ubuntu
-sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 libnotify-bin
-# Arch
-sudo pacman -S python-evdev python-xlib python-gobject gtk3 libnotify
-
-./scripts/setup.sh                  # pede a senha de root uma vez
-```
-
-Isso é a instalação inteira: o script confere as dependências, carrega e persiste
-o módulo `uinput`, coloca você no grupo `input`, libera `/dev/uinput`, copia o
-pacote para `~/.local/lib/poor-mans-tablet`, cria os comandos, a entrada no menu
-e o serviço de usuário. O grupo `input` só vale a partir de um novo login; até lá
-o `scripts/install.sh` encaminha o serviço por `sg input`, então a mesa funciona na hora.
-`python3-evdev` é a única dependência sem a qual o instalador não segue; ele diz
-qual outra falta em vez de instalar pela metade.
-
-Depois: `poor-mans-tablet toggle`, ou `Ctrl+Alt+Shift+T` com o serviço de usuário
-rodando (`systemctl --user status poor-mans-tablet`).
-
-### A partir do repositório git
-
-```
-git clone https://github.com/Ywtoo/poor-mans-tablet.git
-cd poor-mans-tablet
-make setup                          # ou ./scripts/setup.sh
-```
-
-O instalador também cria o app **Poor Man's Tablet** no menu de aplicativos e o
-comando `poor-mans-tablet-config`. A janela mostra os gestos, o touchpad e a
-resolução detectados; permite editar as teclas e combinações, inverter os eixos,
-ligar/desligar e resetar a área para a tela toda. O CapsLock segue como opção de
-desenho contínuo, sem aparecer na lista editável.
-
-As configurações ficam em quatro abas — **Gestos e atalhos**, **Roda de atalhos**,
-**Tela e dispositivo** e **Sobre** — para a lista de gestos não se misturar com
-os itens da roda. O botão de ligar/desligar e o seletor de idioma ficam no topo,
-e **Salvar e aplicar atalhos** ocupa a barra de baixo em todas as abas. A aba
-**Sobre** mostra a versão instalada e procura atualizações nas releases do GitHub.
-
-As linhas de rolagem vertical e horizontal têm **sliders de sensibilidade**
-independentes e seletores de tecla opcional. CapsLock aparece junto das alternativas
-de desenho.
-A interface tem um seletor **Português / English** e lembra o idioma escolhido.
-O padrão de navegação inicial usa os atalhos de roda no estilo Photoshop: roda
-normal na vertical, **Ctrl + roda** na horizontal e **Alt + roda** no zoom. O
-eixo da roda enviada ao app é selecionável; **Padrão Photoshop** restaura essas
-teclas sem alterar a sensibilidade da rolagem.
-
-### Mantenedor: gerar o pacote
-
-```
-make package                        # dist/poor-mans-tablet-v0.1.0.tar.gz + .sha256
-```
-
-O pacote contém o código, as imagens e os scripts, então a outra máquina não
-precisa de git nem compilador. Publique como GitHub Release com o asset nomeado
-exatamente `poor-mans-tablet-<tag>.tar.gz`; o `poor-mans-tablet update` confere o
-SHA-256 que o GitHub informa para o asset.
-
-É um pacote Python normal, não um binário PyInstaller: GTK, PyGObject, evdev e
-Xlib continuam vindo dos pacotes da distro. Empacotar tudo isso não eliminaria o
-passo root (uinput e o grupo `input` não têm como ser instalados em espaço de
-usuário).
-
 ## Uso
 
 ```
@@ -173,19 +154,9 @@ poor-mans-tablet update       # baixa e instala a release mais nova
 poor-mans-tablet update --check   # só pergunta se há release mais nova
 ```
 
-A config é `~/.config/poor-mans-tablet.json` — a área mapeada é a chave `screen`,
-em frações da tela, então sobrevive ao reboot e dá para editar na mão. Os logs
-ficam em `$XDG_RUNTIME_DIR/poor-mans-tablet/`. `./scripts/update.sh` puxa e reinstala,
-`./scripts/update.sh --check` só diz quantos commits atrás você está, e `./scripts/uninstall.sh`
-remove tudo (`--purge` apaga a config também).
-
-Uma instalação por pacote se atualiza pelas releases do GitHub:
-`poor-mans-tablet update` baixa `poor-mans-tablet-<tag>.tar.gz`, confere o
-SHA-256 publicado com a release e roda o instalador dela. Em Configurações →
-**Sobre** aparecem a versão instalada e os botões **Verificar atualizações** e
-**Baixar e instalar atualização**. Um checkout git continua usando
-`./scripts/update.sh`, que puxa e reinstala. A checagem exige o repositório
-público e ao menos uma release publicada.
+Uma instalação por release pode ser atualizada pelo terminal ou pela aba
+**Sobre**. Para um checkout do código, use `./scripts/update.sh`. Configuração,
+logs e instruções para remover estão no [guia de uso](docs/USAGE.md).
 
 O serviço residente, a interface D-Bus (`Toggle`/`Status`), a ponte de permissão e
 as regras de reinício: [docs/OPERATIONS.md](docs/OPERATIONS.md) (em inglês).
@@ -219,39 +190,25 @@ KDE, e qualquer segundo touchpad físico.
   (Krita: "desenhar com o cursor de seta"; GIMP: "pintar ao clicar").
 - **O zoom envia o modificador configurado + roda** (Alt por padrão); ajuste
   essa combinação nas configurações conforme o aplicativo em foco.
-- **A guia precisa de uma conexão X** (X11 ou XWayland). Sem servidor X não há
-  guia: o daemon para de tentar depois de três quedas e a mesa segue funcionando.
+- **A guia precisa de uma conexão com servidor X.** Sessões gráficas Linux
+  normalmente usam X11 ou Wayland; uma instalação sem interface gráfica pode não
+  usar nenhum. No Wayland, a guia depende do XWayland, um servidor de compatibilidade
+  X11 que o compositor costuma iniciar. XWayland não é outra sessão e pode estar
+  ausente ou desativado. Sem conexão X, a guia não aparece, mas a mesa funciona.
 
-**O que vem depois**, na ordem em que ajudaria mais: testes em outros touchpads e
-desktops (é para isso que serve o rótulo beta), mapeamento por tela para
-multi-monitor e pacotes oficiais `.deb`/`.rpm` quando o beta assentar.
+## Sugestões e relatos de bugs
+
+Encontrou um bug, quer sugerir uma funcionalidade ou uma mudança que considera
+necessária? Abra uma [issue no GitHub](https://github.com/Ywtoo/poor-mans-tablet/issues).
+Inclua sua distribuição Linux, ambiente gráfico e sessão (X11 ou Wayland), modelo
+do touchpad, passos para reproduzir o problema e o resultado esperado.
 
 ## Segurança
 
-- **Um passo root, uma vez.** `scripts/root_setup.sh` carrega e persiste o módulo `uinput`,
-  coloca seu usuário no grupo `input` e instala a regra udev de `/dev/uinput`. O
-  `scripts/uninstall.sh` de propósito não desfaz a parte root e imprime como fazer isso.
-- **O grupo `input` é amplo.** Qualquer processo rodando como você passa a ler
-  todos os dispositivos de entrada — todos os teclados, inclusive tudo que você
-  digita fora deste app. É o jeito padrão de usar evdev sem root; entenda o que
-  está concedendo.
-- **Grab exclusivo do pad enquanto ON** (`EVIOCGRAB`): nada mais, nem o libinput,
-  vê o touchpad até a mesa desligar.
-- **Manda teclas para o app focado** — o atalho configurado no desfazer e os
-  modificadores de zoom segurados durante a pinça. Não é efeito colateral: é assim que rolagem,
-  zoom e desfazer funcionam sem tirar as mãos do pad.
-- **Lê suas próprias configurações e estado:** a direção de rolagem do sistema e
-  `/sys/class/leds/input*::capslock/brightness` para o CapsLock.
-- **Sem segredos, sem rede, sem telemetria.** Tudo é local: config em
-  `~/.config/poor-mans-tablet.json`, logs sob `$XDG_RUNTIME_DIR`.
-
-## Projetos relacionados
-
-Outras abordagens para expor o touchpad como um dispositivo utilizável: o
-**abstouch-nux** (dispositivos de entrada absolutos no Wayland) e os drivers de
-mesa do próprio kernel (`wacom_uart`, `hid-wacom`) para hardware real. Este projeto
-não copia nada deles — a camada de gestos é a parte específica —, mas vale ler
-antes de decidir o que você precisa.
+A configuração inicial altera permissões de dispositivos de entrada. O app
+processa tudo localmente e envia os atalhos configurados ao aplicativo em foco;
+não usa rede nem telemetria. Os detalhes de permissões e acesso aos dispositivos
+estão no [guia de uso](docs/USAGE.md) (em inglês).
 
 ## Testes
 
@@ -264,7 +221,8 @@ são cobertos por decisões, não por capturas de tela, e os limites conhecidos 
 escritos como teste. O inventário por arquivo e os pads falsos usados na passada
 manual de ponta a ponta estão em [docs/TESTING.md](docs/TESTING.md) (em inglês).
 
-O teste gráfico do overlay é separado e exige uma sessão X11 ou XWayland:
+O teste gráfico do overlay é separado e exige uma sessão X11 ou Wayland com
+XWayland disponível:
 
 ```sh
 python3 tests/test_overlay_input.py --x11
@@ -277,15 +235,22 @@ Ele verifica se o guia continua deixando os cliques passarem depois de aparecer.
 - [docs/LEITURA-DO-CODIGO.md](docs/LEITURA-DO-CODIGO.md) — por onde começar e onde alterar cada comportamento
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — modelo de processos, módulos, estrutura, requisitos
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — serviço, D-Bus, permissões, logs, atualização e desinstalação
+- [docs/USAGE.md](docs/USAGE.md) — detalhes dos gestos, configurações, dependências e permissões (em inglês)
+- [docs/MAINTAINING.md](docs/MAINTAINING.md) — empacotar e publicar uma release (em inglês)
 - [docs/TESTING.md](docs/TESTING.md) — inventário de testes e ferramentas manuais
 - [CHANGELOG.md](CHANGELOG.md) — o que há em cada release
 - [media/README.md](media/README.md) — os clipes de demonstração, quando gravados
 
 ## Apoio
 
-O projeto é de graça e continua de graça. Se ele te poupou de comprar uma mesa,
-dá para pagar um café em [ko-fi.com/ywtoo](https://ko-fi.com/ywtoo) — nada fica
-bloqueado por trás disso.
+Quer ajudar a manter meus projetos, corrigir bugs e adicionar novas funções?
+Você pode me pagar um lanche:
+
+<p><a href="https://ko-fi.com/ywtoo"><img src="https://img.shields.io/badge/Me%20pague%20um-lanche-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Me pague um lanche no Ko-fi"></a></p>
+
+O projeto continua gratuito e nenhuma função fica bloqueada por apoio. Para
+relatar bugs ou sugerir funções, abra uma
+[issue](https://github.com/Ywtoo/poor-mans-tablet/issues).
 
 ## Autor
 

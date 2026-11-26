@@ -7,8 +7,8 @@ ENGLISH = {
     "Enviar roda horizontal": "Send horizontal wheel",
     "Escolha o eixo da roda enviado ao aplicativo.": "Choose the wheel axis sent to the application.",
     "Padrão Photoshop": "Photoshop defaults",
-    "Rolagem vertical: roda; horizontal: Ctrl + roda; zoom: Alt + roda.":
-        "Vertical scroll: wheel; horizontal: Ctrl + wheel; zoom: Alt + wheel.",
+    "Rolagem vertical: roda vertical; horizontal: Ctrl + roda horizontal; zoom: Alt + roda.":
+        "Vertical scroll: vertical wheel; horizontal: Ctrl + horizontal wheel; zoom: Alt + wheel.",
     "Padrão Photoshop preparado. Salve para aplicar.": "Photoshop defaults ready. Save to apply.",
     "Desenhar": "Draw",
     "Tecla: segure e solte; CapsLock: liga/desliga; 2 toques: segure o segundo. O traço ignora palmas.":
@@ -60,6 +60,8 @@ ENGLISH = {
     "Item {number}": "Item {number}",
     "+ Adicionar item": "+ Add item",
     "Remover este item": "Remove this item",
+    "Mover item para cima": "Move item up",
+    "Mover item para baixo": "Move item down",
     "Rótulo (opcional)": "Label (optional)",
     "Deixar este item vazio": "Leave this item empty",
     "Resetar área para a tela toda": "Reset area to full screen",

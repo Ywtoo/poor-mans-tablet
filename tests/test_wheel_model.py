@@ -54,6 +54,20 @@ class WheelModelTest(unittest.TestCase):
         model.remove("wheel9")
         self.assertEqual(len(model), 1)
 
+    def test_reordering_keeps_labels_and_shortcuts_together(self):
+        model, _bindings = self.make([
+            {"label": "A", "shortcut": "F1"},
+            {"label": "B", "shortcut": "F2"},
+            {"label": "C", "shortcut": "F3"},
+        ])
+        self.assertTrue(model.move("wheel3", -2))
+        self.assertEqual(model.slots(), [
+            {"label": "C", "shortcut": "F3"},
+            {"label": "A", "shortcut": "F1"},
+            {"label": "B", "shortcut": "F2"},
+        ])
+        self.assertFalse(model.move("wheel3", -1))
+
 
 if __name__ == "__main__":
     unittest.main()

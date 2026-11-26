@@ -3,6 +3,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
+from .wheel_model import WheelModel
 
 
 class WheelSettingsMixin:
@@ -43,6 +44,16 @@ class WheelSettingsMixin:
         number.set_size_request(18, -1)
         number.get_style_context().add_class("gesture-description")
         layout.pack_start(number, False, False, 0)
+        up_button = Gtk.Button(label="↑")
+        up_button.set_size_request(28, -1)
+        up_button.set_tooltip_text(self.tr("Mover item para cima"))
+        up_button.connect("clicked", self.move_wheel_slot, name, -1)
+        layout.pack_start(up_button, False, False, 0)
+        down_button = Gtk.Button(label="↓")
+        down_button.set_size_request(28, -1)
+        down_button.set_tooltip_text(self.tr("Mover item para baixo"))
+        down_button.connect("clicked", self.move_wheel_slot, name, 1)
+        layout.pack_start(down_button, False, False, 0)
         entry = Gtk.Entry()
         entry.set_text(label)
         entry.set_placeholder_text(self.tr("Rótulo (opcional)"))
@@ -62,6 +73,36 @@ class WheelSettingsMixin:
         self.binding_buttons[name] = button
         self.wheel_rows[name] = {"row": row, "number": number, "entry": entry}
         self.wheel_list.add(row)
+
+    def move_wheel_slot(self, _button, name, offset):
+        self._sync_wheel_rows()
+        if not self.wheel.move(name, offset):
+            return
+        row = self.wheel_rows[name]["row"]
+        self.wheel_list.remove(row)
+        self.wheel_list.insert(row, self.wheel.names.index(name))
+        self._renumber_wheel_rows()
+        self.wheel_list.show_all()
+        self.refresh_wheel_preview()
+
+    def replace_wheel_slots(self, slots):
+        """Replace wheel contents with a preset and rebuild its editable rows."""
+        old_names = list(self.wheel.names)
+        if self.capture_name in old_names:
+            self.capture_name = self.capture_combo = None
+        for name in old_names:
+            row = self.wheel_rows.pop(name, None)
+            if row is not None:
+                row["row"].destroy()
+            self.binding_buttons.pop(name, None)
+            self.bindings.pop(name, None)
+        self.wheel = WheelModel(slots, self.bindings)
+        self._name_wheel_slots()
+        for name, label in zip(self.wheel.names, self.wheel.labels):
+            self._append_wheel_row(name, label)
+        self._renumber_wheel_rows()
+        self.wheel_list.show_all()
+        self.refresh_wheel_preview()
 
     def add_wheel_slot(self, _button=None):
         """The wheel has no fixed size: each click adds one more sector."""

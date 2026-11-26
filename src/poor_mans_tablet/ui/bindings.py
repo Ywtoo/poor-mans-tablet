@@ -49,7 +49,7 @@ GESTURE_ROWS = (
 GESTURE_STARTUP_HELP = (
     "1 finger: pointer (pad buttons = click-drag) · "
     "draw: double-tap hold / {draw_key} / CapsLock · "
-    "eraser: right pad button · "
+    "right pad button: sends BTN_RIGHT during drawing · "
     "2 fingers: scroll page, spread/pinch = zoom · "
     "3 fingers: corner anchor + two movers = resize/move area · "
     "wheel: corner finger + centre finger, lift to send · "
