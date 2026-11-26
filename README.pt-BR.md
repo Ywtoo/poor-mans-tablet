@@ -41,7 +41,7 @@ Um atalho troca o pad entre touchpad normal e mesa. No modo mesa:
 | <img src="docs/assets/gestures/animated/scroll-horizontal.gif" width="84" height="48" alt="Dois dedos deslizando para os lados"> | **2 dedos deslizando na horizontal** | Rolagem horizontal. O gesto simula a tecla escolhida automaticamente; a sensibilidade tem seu próprio slider. |
 | <img src="docs/assets/gestures/animated/zoom.gif" width="84" height="48" alt="Dois dedos aproximando e afastando"> | **2 dedos afastando / juntando** | Zoom; modificador + roda configuráveis. |
 | <img src="docs/assets/gestures/animated/undo.gif" width="84" height="48" alt="Toque rápido com três dedos"> | **Toque rápido com 3 dedos** | Desfazer; Ctrl+Z por padrão. |
-| — | **1 dedo parado no canto + outro dedo no centro** | Roda de atalhos: deslize o dedo do centro até um setor e levante-o para enviar a tecla dele. Levantar o dedo do canto primeiro cancela. Só teclas — a roda nunca rola. Adicione quantos itens quiser nas configurações: os setores se dividem sozinhos. |
+| <img src="docs/assets/gestures/animated/wheel.gif" width="84" height="48" alt="Um dedo fixo no canto enquanto outro se move pelos setores da roda"> | **1 dedo parado no canto + outro dedo no centro** | Roda de atalhos: deslize o dedo do centro até um setor e levante-o para enviar a tecla dele. Levantar o dedo do canto primeiro cancela. Só teclas — a roda nunca rola. Adicione quantos itens quiser nas configurações: os setores se dividem sozinhos. |
 | <img src="docs/assets/gestures/animated/resize.gif" width="84" height="48" alt="Dedo fixo no canto do touchpad enquanto dois dedos afastam"> | **1 dedo fixo no canto do touchpad + 2 afastando** | Redimensionar a área mapeada. |
 | <img src="docs/assets/gestures/animated/move.gif" width="84" height="48" alt="Dedo fixo no canto do touchpad enquanto dois dedos deslizam"> | **1 dedo fixo no canto do touchpad + 2 deslizando juntos** | Mover a área mapeada. |
 | <img src="docs/assets/gestures/animated/power.gif" width="84" height="48" alt="Dois dedos fixos em uma lateral e um terceiro deslizando"> | **2 dedos fixos na mesma lateral + o terceiro deslizando na vertical** | Ligar/desligar, inclusive com a mesa desligada; Ctrl+Alt+Shift+T por padrão. |
@@ -90,9 +90,12 @@ módulos: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (em inglês).
 
 ## Instalação
 
+Baixe `poor-mans-tablet-<versão>.tar.gz` na
+[página de releases](https://github.com/Ywtoo/poor-mans-tablet/releases) e rode:
+
 ```
-git clone https://github.com/Ywtoo/poor-mans-tablet.git
-cd poor-mans-tablet
+tar -xzf poor-mans-tablet-*.tar.gz
+cd poor-mans-tablet-*
 
 # Fedora / Nobara
 sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
@@ -101,18 +104,27 @@ sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 libnotify-
 # Arch
 sudo pacman -S python-evdev python-xlib python-gobject gtk3 libnotify
 
-pkexec ./root_setup.sh      # uma vez: módulo uinput + grupo input + /dev/uinput
-./install.sh                # pacote em ~/.local/lib, shim em ~/.local/bin, serviço de usuário
+./scripts/setup.sh                  # pede a senha de root uma vez
 ```
 
-`root_setup.sh` é o único passo root e roda uma vez. O grupo `input` só vale a
-partir de um novo login; até lá o `install.sh` encaminha o serviço por `sg input`,
-então funciona na hora. O `install.sh` diz qual dependência falta em vez de
-instalar pela metade: `python3-evdev` é a imprescindível, e
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explica o que cada outra custa.
+Isso é a instalação inteira: o script confere as dependências, carrega e persiste
+o módulo `uinput`, coloca você no grupo `input`, libera `/dev/uinput`, copia o
+pacote para `~/.local/lib/poor-mans-tablet`, cria os comandos, a entrada no menu
+e o serviço de usuário. O grupo `input` só vale a partir de um novo login; até lá
+o `scripts/install.sh` encaminha o serviço por `sg input`, então a mesa funciona na hora.
+`python3-evdev` é a única dependência sem a qual o instalador não segue; ele diz
+qual outra falta em vez de instalar pela metade.
 
 Depois: `poor-mans-tablet toggle`, ou `Ctrl+Alt+Shift+T` com o serviço de usuário
 rodando (`systemctl --user status poor-mans-tablet`).
+
+### A partir do repositório git
+
+```
+git clone https://github.com/Ywtoo/poor-mans-tablet.git
+cd poor-mans-tablet
+make setup                          # ou ./scripts/setup.sh
+```
 
 O instalador também cria o app **Poor Man's Tablet** no menu de aplicativos e o
 comando `poor-mans-tablet-config`. A janela mostra os gestos, o touchpad e a
@@ -120,10 +132,11 @@ resolução detectados; permite editar as teclas e combinações, inverter os ei
 ligar/desligar e resetar a área para a tela toda. O CapsLock segue como opção de
 desenho contínuo, sem aparecer na lista editável.
 
-As configurações ficam em três abas — **Gestos e atalhos**, **Roda de atalhos** e
-**Tela e dispositivo** — para a lista de gestos não se misturar com os itens da
-roda. O botão de ligar/desligar e o seletor de idioma ficam no topo, e **Salvar e
-aplicar atalhos** ocupa a barra de baixo em todas as abas.
+As configurações ficam em quatro abas — **Gestos e atalhos**, **Roda de atalhos**,
+**Tela e dispositivo** e **Sobre** — para a lista de gestos não se misturar com
+os itens da roda. O botão de ligar/desligar e o seletor de idioma ficam no topo,
+e **Salvar e aplicar atalhos** ocupa a barra de baixo em todas as abas. A aba
+**Sobre** mostra a versão instalada e procura atualizações nas releases do GitHub.
 
 As linhas de rolagem vertical e horizontal têm **sliders de sensibilidade**
 independentes e seletores de tecla opcional. CapsLock aparece junto das alternativas
@@ -134,19 +147,45 @@ normal na vertical, **Ctrl + roda** na horizontal e **Alt + roda** no zoom. O
 eixo da roda enviada ao app é selecionável; **Padrão Photoshop** restaura essas
 teclas sem alterar a sensibilidade da rolagem.
 
+### Mantenedor: gerar o pacote
+
+```
+make package                        # dist/poor-mans-tablet-v0.1.0.tar.gz + .sha256
+```
+
+O pacote contém o código, as imagens e os scripts, então a outra máquina não
+precisa de git nem compilador. Publique como GitHub Release com o asset nomeado
+exatamente `poor-mans-tablet-<tag>.tar.gz`; o `poor-mans-tablet update` confere o
+SHA-256 que o GitHub informa para o asset.
+
+É um pacote Python normal, não um binário PyInstaller: GTK, PyGObject, evdev e
+Xlib continuam vindo dos pacotes da distro. Empacotar tudo isso não eliminaria o
+passo root (uinput e o grupo `input` não têm como ser instalados em espaço de
+usuário).
+
 ## Uso
 
 ```
 poor-mans-tablet toggle       # liga/desliga (ou o atalho)
 poor-mans-tablet reselect     # reseta a área e já religa a mesa
 poor-mans-tablet version      # a versão do código instalado
+poor-mans-tablet update       # baixa e instala a release mais nova
+poor-mans-tablet update --check   # só pergunta se há release mais nova
 ```
 
 A config é `~/.config/poor-mans-tablet.json` — a área mapeada é a chave `screen`,
 em frações da tela, então sobrevive ao reboot e dá para editar na mão. Os logs
-ficam em `$XDG_RUNTIME_DIR/poor-mans-tablet/`. `./update.sh` puxa e reinstala,
-`./update.sh --check` só diz quantos commits atrás você está, e `./uninstall.sh`
+ficam em `$XDG_RUNTIME_DIR/poor-mans-tablet/`. `./scripts/update.sh` puxa e reinstala,
+`./scripts/update.sh --check` só diz quantos commits atrás você está, e `./scripts/uninstall.sh`
 remove tudo (`--purge` apaga a config também).
+
+Uma instalação por pacote se atualiza pelas releases do GitHub:
+`poor-mans-tablet update` baixa `poor-mans-tablet-<tag>.tar.gz`, confere o
+SHA-256 publicado com a release e roda o instalador dela. Em Configurações →
+**Sobre** aparecem a versão instalada e os botões **Verificar atualizações** e
+**Baixar e instalar atualização**. Um checkout git continua usando
+`./scripts/update.sh`, que puxa e reinstala. A checagem exige o repositório
+público e ao menos uma release publicada.
 
 O serviço residente, a interface D-Bus (`Toggle`/`Status`), a ponte de permissão e
 as regras de reinício: [docs/OPERATIONS.md](docs/OPERATIONS.md) (em inglês).
@@ -185,13 +224,13 @@ KDE, e qualquer segundo touchpad físico.
 
 **O que vem depois**, na ordem em que ajudaria mais: testes em outros touchpads e
 desktops (é para isso que serve o rótulo beta), mapeamento por tela para
-multi-monitor e um pacote de distro em vez do `install.sh` copiar arquivos.
+multi-monitor e pacotes oficiais `.deb`/`.rpm` quando o beta assentar.
 
 ## Segurança
 
-- **Um passo root, uma vez.** `root_setup.sh` carrega e persiste o módulo `uinput`,
+- **Um passo root, uma vez.** `scripts/root_setup.sh` carrega e persiste o módulo `uinput`,
   coloca seu usuário no grupo `input` e instala a regra udev de `/dev/uinput`. O
-  `uninstall.sh` de propósito não desfaz a parte root e imprime como fazer isso.
+  `scripts/uninstall.sh` de propósito não desfaz a parte root e imprime como fazer isso.
 - **O grupo `input` é amplo.** Qualquer processo rodando como você passa a ler
   todos os dispositivos de entrada — todos os teclados, inclusive tudo que você
   digita fora deste app. É o jeito padrão de usar evdev sem root; entenda o que
@@ -241,6 +280,12 @@ Ele verifica se o guia continua deixando os cliques passarem depois de aparecer.
 - [docs/TESTING.md](docs/TESTING.md) — inventário de testes e ferramentas manuais
 - [CHANGELOG.md](CHANGELOG.md) — o que há em cada release
 - [media/README.md](media/README.md) — os clipes de demonstração, quando gravados
+
+## Apoio
+
+O projeto é de graça e continua de graça. Se ele te poupou de comprar uma mesa,
+dá para pagar um café em [ko-fi.com/ywtoo](https://ko-fi.com/ywtoo) — nada fica
+bloqueado por trás disso.
 
 ## Autor
 

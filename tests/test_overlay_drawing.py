@@ -5,8 +5,8 @@ import unittest
 
 import cairo
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from tt.ui.overlay_drawing import (draw_area_border, draw_minimap,
+from helpers import SRC  # noqa: F401
+from poor_mans_tablet.ui.overlay.drawing import (draw_area_border, draw_minimap,
                                   draw_shortcut_wheel)
 
 

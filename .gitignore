@@ -23,5 +23,6 @@ htmlcov/
 # Local editor settings
 .qoder/
 
-# Personal reading guide kept out of commits
+# Personal reading/cleanup notes kept out of commits
 docs/LEITURA-DO-CODIGO.md
+docs/RELATORIO-LIMPEZA.md

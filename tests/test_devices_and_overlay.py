@@ -17,15 +17,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from helpers import SRC  # noqa: F401
 
 from evdev import AbsInfo, InputEvent, ecodes
 
-from tt import cli
-from tt.devices.fingers import FingerTracker
-from tt.devices.pointer import Pointer
-from tt.geometry import fit_to_pad_aspect
-from tt.ui import overlay
+from poor_mans_tablet import cli
+from poor_mans_tablet.devices.fingers import FingerTracker
+from poor_mans_tablet.devices.pointer import Pointer
+from poor_mans_tablet.core.geometry import fit_to_pad_aspect
+from poor_mans_tablet.ui.overlay import process as overlay
 
 PAD_X, PAD_Y = 3209, 2097
 X_AXIS = AbsInfo(0, 0, PAD_X, 0, 0, 0)
@@ -158,7 +158,8 @@ class FingerFrames(unittest.TestCase):
             (ecodes.ABS_MT_TRACKING_ID, 8),
             (ecodes.ABS_MT_POSITION_X, 900), (ecodes.ABS_MT_POSITION_Y, 1000),
             (ecodes.SYN_REPORT, 0))
-        finger_ids, finger_points = tracker.snapshot()
+        frame = tracker.touch_frame
+        finger_ids, finger_points = list(frame.contact_ids), list(frame.points)
         self.assertEqual(finger_ids, [0, 1])
         self.assertEqual([(p[0], p[1]) for p in finger_points], [(300, 400), (900, 1000)])
 
@@ -171,7 +172,8 @@ class FingerFrames(unittest.TestCase):
             (ecodes.SYN_REPORT, 0),
             (ecodes.ABS_MT_SLOT, 1), (ecodes.ABS_MT_TRACKING_ID, -1),
             (ecodes.SYN_REPORT, 0))
-        finger_ids, finger_points = tracker.snapshot()
+        frame = tracker.touch_frame
+        finger_ids, finger_points = list(frame.contact_ids), list(frame.points)
         self.assertEqual(finger_ids, [0])
         self.assertEqual([(p[0], p[1]) for p in finger_points], [(300, 400)])
 
@@ -182,7 +184,8 @@ class FingerFrames(unittest.TestCase):
             (ecodes.ABS_MT_POSITION_X, 200), (ecodes.ABS_MT_POSITION_Y, 100),
             (ecodes.SYN_REPORT, 0),
             (ecodes.ABS_MT_POSITION_Y, 1800), (ecodes.SYN_REPORT, 0))
-        _finger_ids, finger_points = tracker.snapshot()
+        frame = tracker.touch_frame
+        finger_ids, finger_points = list(frame.contact_ids), list(frame.points)
         self.assertEqual(finger_points[0][2], 100)
         self.assertEqual(finger_points[0][1], 1800)
         self.assertIsNotNone(finger_points[0][3])

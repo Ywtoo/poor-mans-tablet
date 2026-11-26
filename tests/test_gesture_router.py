@@ -6,8 +6,8 @@ from unittest.mock import Mock, patch
 
 from evdev import AbsInfo
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from tt.gestures.router import GestureCoordinator
+from helpers import SRC  # noqa: F401
+from poor_mans_tablet.gestures.router import GestureCoordinator
 
 AXIS = AbsInfo(0, 0, 1000, 0, 0, 0)
 
@@ -87,7 +87,7 @@ class GesturePriority(unittest.TestCase):
 
     def test_a_full_power_swipe_stops_without_moving_the_area(self):
         finger_points = [(100, 300, 300, 1), (200, 300, 300, 1), (700, 900, 500, 1)]
-        with patch("tt.gestures.router.notify"):
+        with patch("poor_mans_tablet.gestures.router.notify_off"):
             self.assertTrue(self.router.frame([0, 1, 2], finger_points, 1.1))
         self.resize.frame.assert_not_called()
         self.drawing.frame.assert_not_called()

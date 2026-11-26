@@ -50,7 +50,7 @@ convention for software whose only "domain" is the repository.
 ## Permissions
 
 - The pad and `/dev/uinput` need the `input` group, added once by
-  `root_setup.sh`. A group change only takes effect on a new login, so until
+  `scripts/root_setup.sh`. A group change only takes effect on a new login, so until
   then the spawner routes the child through `sg input` (the systemd unit does
   the same). Once you have logged out and in, the direct path is used and `sg`
   is not involved.
@@ -73,18 +73,29 @@ convention for software whose only "domain" is the repository.
 
 ## Installing, updating, removing
 
-- `install.sh` **copies** `src/tt` into `~/.local/lib/poor-mans-tablet/` and
-  writes a `tt/VERSION` marker from `git describe --tags`, then
-  `daemon-reload` + `enable` + `restart` of the user unit. Editing the repo
-  without running `install.sh` again changes nothing in what is running.
-- `update.sh` pulls with `git pull --ff-only` (when an upstream is configured)
-  and reinstalls. `update.sh --check` only fetches and reports how many commits
+- `scripts/setup.sh` runs `root_setup.sh` (only when the `input` group is still
+  missing) and then `install.sh`; `make setup` is the same thing.
+- `scripts/install.sh` **copies** the `poor_mans_tablet/` package and the
+  bundled art into `~/.local/lib/poor-mans-tablet/` (staged in `*.new.$$`, then
+  swapped), and writes a `poor_mans_tablet/VERSION` marker: the archive's
+  `VERSION` file when installing a release tarball, `git describe --tags`
+  otherwise. Then `daemon-reload`, stops a detached `serve` (a tablet left ON
+  runs old code otherwise), `enable` + `restart` of the user unit. Editing the
+  repo without running `install.sh` again changes nothing in what is running.
+- `scripts/update.sh` pulls with `git pull --ff-only` (when an upstream is configured)
+  and reinstalls. `scripts/update.sh --check` only fetches and reports how many commits
   behind the checkout is; it changes nothing.
-- A tablet session that is ON while you update keeps running the previous code
-  until it is toggled again (`Ctrl+Alt+Shift+T`, or `poor-mans-tablet reselect`
-  to restart with a reset area).
+- `scripts/package.sh` builds `dist/poor-mans-tablet-<tag>.tar.gz` plus a
+  `.sha256`, with the same tree `install.sh` expects. That archive installs
+  without git, and its `VERSION` reports the release tag.
+- Installed copies update from GitHub Releases with `poor-mans-tablet update`
+  (or `update --check`); the asset must be named
+  `poor-mans-tablet-<tag>.tar.gz`, and the check trusts the release's
+  `sha256:` digest. Settings → **About** exposes the same check.
+- `install.sh` restarts the user unit, so an update applies immediately; only a
+  `serve` process outside systemd (tablet left ON) is stopped first.
 - Releases are signalled by annotated git tags (`v0.1.0`) and
   [CHANGELOG.md](../CHANGELOG.md).
-- `uninstall.sh` removes the service, the shim and the package; `--purge` also
+- `scripts/uninstall.sh` removes the service, the shim and the package; `--purge` also
   deletes the config. It leaves the root side alone on purpose and prints how
   to undo it (the modprobe drop-in, the udev rule and the `input` group).

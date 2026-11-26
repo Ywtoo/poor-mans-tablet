@@ -2,12 +2,23 @@
 
 Notable changes to poor-mans-tablet, newest first. `poor-mans-tablet version`
 prints the tag or commit of the code that is actually installed, and
-`./update.sh --check` says whether the checkout is behind its remote.
+`./scripts/update.sh --check` says whether the checkout is behind its remote.
 
 Versioning is semantic, and `0.x` means what it says: the features are all
 there, and the combination of hardware and desktop it has been run on is one.
 
 ## Unreleased
+
+- Ship as a release tarball (`scripts/package.sh`) that installs without git or
+  a compiler; `scripts/setup.sh` runs the one-time root step and the user
+  install in a single command, asking for the password once.
+- Add release updates: `poor-mans-tablet update [--check]` and an **About** tab
+  in the settings window read GitHub Releases, verify the asset's SHA-256 and
+  run the downloaded installer. Git checkouts keep using `scripts/update.sh`.
+- Add a `Makefile` (`make setup/install/update/package/test/check/uninstall/
+  purge/clean`) and make the installer stage the package before swapping it,
+  keep the window icon after installing, stop a detached `serve` before
+  restarting, and refuse only launchers it does not own.
 
 - Turn the eraser gesture into a corner-anchor shortcut wheel that sends only
   keys, with as many items as the person adds: the sectors divide the ring by

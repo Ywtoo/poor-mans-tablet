@@ -7,20 +7,13 @@ Usage: python3 gesturepad.py [seconds]; the scenario starts 8s after launch."""
 import sys
 import time
 
-from evdev import AbsInfo, UInput, ecodes
+from evdev import UInput, ecodes
+
+from fake_pad_device import capabilities
 
 secs = int(sys.argv[1]) if len(sys.argv) > 1 else 60
-ui = UInput({
-    ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_RIGHT,
-                    ecodes.BTN_TOOL_FINGER, ecodes.BTN_TOOL_DOUBLETAP,
-                    ecodes.BTN_TOOL_TRIPLETAP],
-    ecodes.EV_ABS: [
-        (ecodes.ABS_MT_SLOT, AbsInfo(0, 0, 4, 0, 0, 0)),
-        (ecodes.ABS_MT_TRACKING_ID, AbsInfo(0, 0, 255, 0, 0, 0)),
-        (ecodes.ABS_MT_POSITION_X, AbsInfo(0, 0, 3209, 0, 0, 31)),
-        (ecodes.ABS_MT_POSITION_Y, AbsInfo(0, 0, 2097, 0, 0, 31)),
-    ],
-}, name="elan touchpad fake")
+ui = UInput(capabilities(extra_keys=[ecodes.BTN_LEFT, ecodes.BTN_RIGHT]),
+               name="elan touchpad fake")
 
 
 def frame(slot, tid=None, x=None, y=None):

@@ -17,12 +17,12 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from helpers import SRC  # noqa: F401
 
 from evdev import AbsInfo, ecodes
 
-from tt.devices import detect, wheel_keys
-from tt.gestures.scroll import SCROLL_SETTLE_DELAY, Scroll
+from poor_mans_tablet.devices import detect, wheel_keys
+from poor_mans_tablet.gestures.scroll import SCROLL_SETTLE_DELAY, Scroll
 
 PAD_X, PAD_Y = 3209, 2097
 FRAME_DT = 1 / 80.0
@@ -50,9 +50,14 @@ def play(frames, dt=FRAME_DT, allow_zoom=True):
     rec = Recorder()
     scroll = Scroll(rec, PAD_X, PAD_Y)
     t = 0.0
+    previous = None
     for left, right in frames:
+        movement = ({0: (0.0, 0.0), 1: (0.0, 0.0)} if previous is None else
+                    {0: (left[0] - previous[0][0], left[1] - previous[0][1]),
+                     1: (right[0] - previous[1][0], right[1] - previous[1][1])})
         scroll.frame([(left[0], left[1], 0, 0), (right[0], right[1], 0, 0)], t,
-                     allow_zoom=allow_zoom)
+                     movement, [0, 1], allow_zoom=allow_zoom)
+        previous = (left, right)
         t += dt
     return rec
 
@@ -106,9 +111,14 @@ class WheelIdentificationWindow(unittest.TestCase):
         rec = Recorder()
         scroll = Scroll(rec, PAD_X, PAD_Y)
         t = 0.0
+        previous = None
         for index, (left, right) in enumerate(pinch_frames(400)):
+            movement = ({0: (0.0, 0.0), 1: (0.0, 0.0)} if previous is None else
+                        {0: (left[0] - previous[0][0], left[1] - previous[0][1]),
+                         1: (right[0] - previous[1][0], right[1] - previous[1][1])})
             scroll.frame([(left[0], left[1], 0, 0), (right[0], right[1], 0, 0)],
-                         t, allow_zoom=index >= 15)
+                         t, movement, [0, 1], allow_zoom=index >= 15)
+            previous = (left, right)
             t += FRAME_DT
         self.assertGreater(len(rec.pinches), 0)
 
@@ -224,7 +234,7 @@ def fake_wheel(natural):
     obj.writes = []
     obj.scroll_uinput = FakeDevice(obj.writes)
     obj.keyboard_uinput = FakeDevice(obj.writes, "kbd")
-    obj.ctrl_held = False
+    obj.zoom_held = False
     obj.zoom_keys = (ecodes.KEY_LEFTCTRL,)
     obj.scroll_modifiers = {"vertical": (), "horizontal": ()}
     obj.scroll_wheel_axes = {"vertical": "vertical", "horizontal": "horizontal"}
@@ -370,9 +380,9 @@ class PinchHoldsControl(unittest.TestCase):
                     if c == ecodes.KEY_LEFTCTRL and v == 0]
         self.assertEqual(len(presses), 1)
         self.assertEqual(releases, [])
-        self.assertTrue(dev.ctrl_held)
+        self.assertTrue(dev.zoom_held)
         dev.reset()
-        self.assertFalse(dev.ctrl_held)
+        self.assertFalse(dev.zoom_held)
         self.assertEqual(len([v for _t, c, v in dev.writes
                               if c == ecodes.KEY_LEFTCTRL and v == 0]), 1)
 
@@ -391,9 +401,9 @@ class PinchHoldsControl(unittest.TestCase):
         dev.pinch(1)
         dev._last_pinch = 0.0          # pretend a long gap
         dev.pinch(1)
-        self.assertTrue(dev.ctrl_held)
+        self.assertTrue(dev.zoom_held)
         dev.close()
-        self.assertFalse(dev.ctrl_held)
+        self.assertFalse(dev.zoom_held)
 
 
 class StubNode:

@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+# Managed by install.sh; replaced on update.
+"""Open the installed GTK settings app."""
+import os
+import subprocess
+import sys
+import traceback
+from pathlib import Path
+
+for _root in (Path(__file__).resolve().parents[1],
+              Path.home() / ".local/lib/poor-mans-tablet"):
+    if (_root / "poor_mans_tablet").is_dir():
+        sys.path.insert(0, str(_root))
+        break
+else:
+    print("Poor Man's Tablet config app is missing; run install.sh first.",
+          file=sys.stderr)
+    raise SystemExit(1)
+
+
+def _report_startup_error(detail):
+    """Keep the GUI failure visible: stderr, a log file and a notification."""
+    print(detail, file=sys.stderr)
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/tmp/ts-{os.getuid()}"))
+    log = runtime / "poor-mans-tablet/config.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(detail)
+    try:
+        from poor_mans_tablet.core.config import load_cfg
+        from poor_mans_tablet.ui.i18n import resolve_language, translate
+        language = resolve_language(load_cfg().get("language", "auto"))
+        notification = translate(
+            "Não foi possível abrir as configurações. Detalhes: {log}",
+            language).format(log=log)
+        subprocess.run(["notify-send", "Poor Man's Tablet", notification],
+                       check=False, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+if __name__ == "__main__":
+    try:
+        from poor_mans_tablet.ui.settings.window import main
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except Exception:
+        _report_startup_error(traceback.format_exc())
+        raise SystemExit(1)

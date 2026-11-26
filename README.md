@@ -40,7 +40,7 @@ One hotkey switches the pad between normal touchpad and tablet. In tablet mode:
 | <img src="docs/assets/gestures/animated/scroll-horizontal.gif" width="84" height="48" alt="Two fingers sliding sideways"> | **2 fingers sliding horizontally** | Horizontal scroll. The gesture simulates the chosen key automatically; sensitivity has its own slider. |
 | <img src="docs/assets/gestures/animated/zoom.gif" width="84" height="48" alt="Two fingers pinching and spreading"> | **2 fingers spreading / pinching** | Zoom; configurable modifier + wheel. |
 | <img src="docs/assets/gestures/animated/undo.gif" width="84" height="48" alt="A quick three-finger tap"> | **Quick 3-finger tap** | Undo; Ctrl+Z by default. |
-| — | **1 finger still in a touchpad corner + a second finger in the centre** | Shortcut wheel: slide the centre finger to a sector and lift it to send that slot's key. Lifting the corner finger first cancels. Keys only — the wheel never scrolls. Add as many items as you like in the settings: the sectors divide the ring by themselves. |
+| <img src="docs/assets/gestures/animated/wheel.gif" width="84" height="48" alt="One finger anchored at a corner while a second finger moves over the wheel sectors"> | **1 finger still in a touchpad corner + a second finger in the centre** | Shortcut wheel: slide the centre finger to a sector and lift it to send that slot's key. Lifting the corner finger first cancels. Keys only — the wheel never scrolls. Add as many items as you like in the settings: the sectors divide the ring by themselves. |
 | <img src="docs/assets/gestures/animated/resize.gif" width="84" height="48" alt="An anchored finger at the touchpad corner while two fingers spread"> | **1 finger held at a touchpad corner + 2 spreading** | Resize the mapped area. |
 | <img src="docs/assets/gestures/animated/move.gif" width="84" height="48" alt="An anchored finger at the touchpad corner while two fingers slide"> | **1 finger held at a touchpad corner + 2 sliding together** | Move the mapped area. |
 | <img src="docs/assets/gestures/animated/power.gif" width="84" height="48" alt="Two fingers stay on either side while a third sweeps vertically"> | **2 fingers fixed on the same side + a third sweeping vertically** | Toggle on/off, including while OFF; Ctrl+Alt+Shift+T by default. |
@@ -89,9 +89,12 @@ modules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Install
 
+Download `poor-mans-tablet-<version>.tar.gz` from the
+[releases page](https://github.com/Ywtoo/poor-mans-tablet/releases), then:
+
 ```
-git clone https://github.com/Ywtoo/poor-mans-tablet.git
-cd poor-mans-tablet
+tar -xzf poor-mans-tablet-*.tar.gz
+cd poor-mans-tablet-*
 
 # Fedora / Nobara
 sudo dnf install python3-evdev python3-xlib python3-gobject gtk3 libnotify
@@ -100,19 +103,27 @@ sudo apt install python3-evdev python3-xlib python3-gi gir1.2-gtk-3.0 libnotify-
 # Arch
 sudo pacman -S python-evdev python-xlib python-gobject gtk3 libnotify
 
-pkexec ./root_setup.sh      # once: uinput module + input group + /dev/uinput
-./install.sh                # package in ~/.local/lib, shim in ~/.local/bin, user service
+./scripts/setup.sh                  # asks for the root password once
 ```
 
-`root_setup.sh` is the only root step and it runs once. The `input` group only
-takes effect on a new login; until then `install.sh` routes the service through
-`sg input`, so it works immediately. `install.sh` names whichever dependency is
-missing instead of half-installing: `python3-evdev` is the one it cannot do
-without, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says what each other
-one costs you.
+That is the whole install: the script checks the dependencies, loads/persists
+the `uinput` module, adds you to the `input` group, opens `/dev/uinput`, copies
+the package to `~/.local/lib/poor-mans-tablet`, creates the launchers, the menu
+entry and the user service. The `input` group only takes effect on a new login;
+until then `scripts/install.sh` routes the service through `sg input`, so the tablet
+works immediately. `python3-evdev` is the only dependency the installer cannot
+work without; it names anything else missing instead of half-installing.
 
 Then `poor-mans-tablet toggle`, or `Ctrl+Alt+Shift+T` once the user service is
 up (`systemctl --user status poor-mans-tablet`).
+
+### From a git checkout
+
+```
+git clone https://github.com/Ywtoo/poor-mans-tablet.git
+cd poor-mans-tablet
+make setup                          # or ./scripts/setup.sh
+```
 
 The installer also adds **Poor Man's Tablet** to the applications menu and
 provides `poor-mans-tablet-config` to open the settings window. It shows the
@@ -120,10 +131,11 @@ detected pad and screen resolution, previews every gesture, edits the keyboard
 bindings, resets the area to full screen, and toggles the tablet. CapsLock stays
 available for drawing but is not listed as an editable shortcut.
 
-Settings are split into three tabs — **Gestures and shortcuts**, **Shortcut
-wheel** and **Screen and device** — so the list of gestures is not mixed with
-the wheel items. The on/off switch and the language selector stay in the header,
-and **Save and apply shortcuts** sits in a bar below every tab.
+Settings are split into four tabs — **Gestures and shortcuts**, **Shortcut
+wheel**, **Screen and device** and **About** — so the list of gestures is not
+mixed with the wheel items. The on/off switch and the language selector stay in
+the header, and **Save and apply shortcuts** sits in a bar below every tab.
+**About** shows the installed version and checks GitHub Releases for updates.
 
 The vertical and horizontal scroll rows each have an independent **sensitivity
 slider** and an optional key selector. CapsLock is shown beside the drawing key.
@@ -133,19 +145,43 @@ for vertical scroll, **Ctrl + wheel** for horizontal scroll and **Alt + wheel**
 for zoom. The wheel axis sent to the app is selectable; **Photoshop defaults**
 restores these bindings without changing scroll sensitivity.
 
+### Maintainer: build the tarball
+
+```
+make package                        # dist/poor-mans-tablet-v0.1.0.tar.gz + .sha256
+```
+
+The archive contains the package, the art and the scripts, so the other machine
+needs neither git nor a compiler. Publish it as a GitHub Release with the asset
+named exactly `poor-mans-tablet-<tag>.tar.gz`; `poor-mans-tablet update` checks
+the SHA-256 that GitHub reports for the asset.
+
+This is a plain Python package, not a PyInstaller binary: GTK, PyGObject, evdev
+and Xlib stay distro packages. Bundling them would not remove the root step
+(uinput and the `input` group cannot be installed from user space).
+
 ## Use
 
 ```
 poor-mans-tablet toggle       # on/off (or the shortcut)
 poor-mans-tablet reselect     # resets the area and turns the tablet back on
 poor-mans-tablet version      # the version of the installed code
+poor-mans-tablet update       # fetch and install the newest release
+poor-mans-tablet update --check   # only ask whether a release is newer
 ```
 
 Config is `~/.config/poor-mans-tablet.json` — the mapped area is the `screen`
 key, in screen fractions, so it survives a reboot and you can edit it by hand.
-Logs are under `$XDG_RUNTIME_DIR/poor-mans-tablet/`. `./update.sh` pulls and
-reinstalls, `./update.sh --check` only says how far behind you are, and
-`./uninstall.sh` removes everything (`--purge` also the config).
+Logs are under `$XDG_RUNTIME_DIR/poor-mans-tablet/`. `./scripts/update.sh` pulls and
+reinstalls, `./scripts/update.sh --check` only says how far behind you are, and
+`./scripts/uninstall.sh` removes everything (`--purge` also the config).
+
+A tarball install updates itself from GitHub Releases: `poor-mans-tablet update`
+downloads `poor-mans-tablet-<tag>.tar.gz`, checks the SHA-256 published with the
+release and runs its installer. Settings → **About** shows the installed version
+and has **Check for updates** / **Download and install update**. A git checkout
+keeps using `./scripts/update.sh`, which pulls and reinstalls. The update check
+needs the repository to be public and to have at least one published release.
 
 The resident service, the D-Bus interface (`Toggle`/`Status`), the permission
 bridge and the restart rules: [docs/OPERATIONS.md](docs/OPERATIONS.md).
@@ -184,14 +220,13 @@ outside KDE, and any second physical touchpad.
 
 **Next**, in the order that would help most: testing on other touchpads and
 desktops (that is what the beta label is for), per-monitor mapping for
-multi-screen, and packaging as a distro package instead of `install.sh` copying
-files.
+multi-screen, and official `.deb`/`.rpm` packages once the beta settles.
 
 ## Security
 
-- **One root step, once.** `root_setup.sh` loads and persists the `uinput` module,
+- **One root step, once.** `scripts/root_setup.sh` loads and persists the `uinput` module,
   adds your user to the `input` group and installs a udev rule for `/dev/uinput`.
-  `uninstall.sh` leaves that side alone on purpose and prints how to undo it.
+  `scripts/uninstall.sh` leaves that side alone on purpose and prints how to undo it.
 - **The `input` group is broad.** Any process running as you can then read every
   input device — every keyboard, including anything you type elsewhere. It is the
   standard way to use evdev without root; understand what you are granting.
@@ -241,6 +276,12 @@ through to the applications underneath.
 - [docs/TESTING.md](docs/TESTING.md) — test inventory and manual tools
 - [CHANGELOG.md](CHANGELOG.md) — what is in each release
 - [media/README.md](media/README.md) — the demo clips, once recorded
+
+## Support
+
+The project is free and stays free. If it saved you from buying a tablet, you
+can buy me a coffee at [ko-fi.com/ywtoo](https://ko-fi.com/ywtoo) — no features
+are locked behind it.
 
 ## Author
 

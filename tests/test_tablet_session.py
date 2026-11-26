@@ -7,8 +7,8 @@ from unittest.mock import Mock, patch
 
 from evdev import AbsInfo, InputEvent, ecodes
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from tt import tablet
+from helpers import SRC  # noqa: F401
+from poor_mans_tablet.service import session as tablet
 
 
 def pad_event(event_type, code, value):
@@ -75,7 +75,7 @@ class TabletSessionLifecycle(unittest.TestCase):
         events.append(pad_event(ecodes.EV_SYN, ecodes.SYN_REPORT, 0))
         with (patch.object(tablet, "drain", return_value=iter(events)),
               patch.object(tablet.select, "select", return_value=([10], [], [])),
-              patch("tt.gestures.draw.caps_on", return_value=False)):
+              patch("poor_mans_tablet.gestures.draw.caps_on", return_value=False)):
             tablet.serve()
         self.pointer.cursor_frame.assert_any_call(400, 500, left=True, right=False)
         self.pointer.cursor_frame.assert_any_call(400, 500, left=False, right=False)

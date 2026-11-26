@@ -10,14 +10,14 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from helpers import SRC  # noqa: F401
 
 from evdev import AbsInfo
 
-from tt.geometry import fit_to_pad_aspect
-from tt.gestures.power_toggle import power_toggle_fires, power_toggle_pending
-from tt.gestures.resize_area import ResizeMoveArea
-from tt.gestures.undo import Undo
+from poor_mans_tablet.core.geometry import fit_to_pad_aspect
+from poor_mans_tablet.gestures.power_toggle import power_toggle_fires, power_toggle_pending
+from poor_mans_tablet.gestures.resize_area import ResizeMoveArea
+from poor_mans_tablet.gestures.undo import Undo
 
 PAD_X, PAD_Y = 3209, 2097
 SCREEN_W, SCREEN_H = 2560, 1600

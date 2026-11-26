@@ -32,7 +32,7 @@ user (systemd --user)
 │   ├─ uinput keyboard "PoorMans-Tablet-Keys": configured shortcuts and wheel modifiers
 │   └─ writes RUN_DIR/calib.json ({mode, screen, contacts, wheel}) for the overlay
 │
-└─ calib_overlay.py  (child of serve, needs an X connection: X11 or XWayland)
+└─ poor_mans_tablet/ui/overlay/window.py  (child of serve, needs an X connection: X11 or XWayland)
     └─ GTK3 + GdkX11 + Xlib (shape extension) — undecorated window kept on top,
        click-through through an EMPTY GTK input region and X11 input shape;
        polls calib.json → border of the
@@ -67,64 +67,85 @@ reduce sudden jumps in the emitted wheel events.
 ## Modules
 
 The code is modular: `devices/` is everything that talks to the kernel, `gestures/` is
-everything that decides what a frame of fingers means, and the root of `tt/`
-contains process entry points, configuration and desktop integration.
+everything that decides what a frame of fingers means, `service/` is the processes that
+run in the background, `ui/` is everything that draws, and `core/` holds the shared
+configuration, paths, runtime state and geometry.
 
-- `tt/cli.py` — the commands: toggle, area reset, spawning the `serve` child
-- `tt/service.py` — the resident service: keyboard hotkeys, the pad watcher while OFF,
-  and the D-Bus interface
-- `tt/tablet.py` — `serve()` prepares, runs and closes a `TabletSession`;
-  device setup, event reading and cleanup have separate methods
-- `tt/settings.py` — configuration defaults, load/save and application paths
-- `tt/runtime.py` — PID status, overlay state file and installed version
-- `tt/desktop.py` — display environment and notifications
-- `tt/geometry.py` — the mapped-area math that keeps the pad's physical aspect
-- `tt/devices/detect.py` — finds the touchpad from its capabilities (with `deviceName` as
+- `poor_mans_tablet/cli.py` — the commands: toggle, area reset, spawning the `serve` child
+- `poor_mans_tablet/service/service.py` — the resident service: keyboard hotkeys, the pad
+  watcher while OFF, and the D-Bus interface
+- `poor_mans_tablet/service/session.py` — `serve()` prepares, runs and closes a
+  `TabletSession`; device setup, event reading and cleanup have separate methods
+- `poor_mans_tablet/core/config.py` — configuration defaults, load/save and normalization
+- `poor_mans_tablet/core/paths.py` — every filesystem location: config, runtime files,
+  `APP_ROOT`, the overlay entry point and bundled art
+- `poor_mans_tablet/core/state.py` — PID status, overlay state file and installed version
+- `poor_mans_tablet/core/desktop.py` — display environment and notifications
+- `poor_mans_tablet/core/geometry.py` — the mapped-area math that keeps the pad's physical aspect
+- `poor_mans_tablet/devices/detect.py` — finds the touchpad from its capabilities (with `deviceName` as
   an override), its axis ranges, screen size, session type
-- `tt/devices/keyboard.py` — shared keyboard discovery, per-device held keys and CapsLock LED
-- `tt/devices/shortcuts.py` — readable shortcut strings parsed into evdev key codes
-- `tt/devices/events.py` — drain pending evdev events
-- `tt/devices/fingers.py` — protocol B parser producing stable contact IDs and immutable
+- `poor_mans_tablet/devices/keyboard.py` — shared keyboard discovery, per-device held keys and CapsLock LED
+- `poor_mans_tablet/devices/shortcuts.py` — readable shortcut strings parsed into evdev key codes
+- `poor_mans_tablet/devices/events.py` — drain pending evdev events
+- `poor_mans_tablet/devices/fingers.py` — protocol B parser producing stable contact IDs and immutable
   `TouchFrame`s with positions, per-frame movement and contact begin/end state
-- `tt/devices/pointer.py` — what moves on screen: the absolute-pointer uinput device;
+- `poor_mans_tablet/devices/pointer.py` — what moves on screen: the absolute-pointer uinput device;
   `draw_frame()` = move with the left button down, `cursor_frame()` = move alone or drag
   like a click
-- `tt/devices/wheel_keys.py` — the wheel uinput (scroll + pinch zoom) and the keyboard
+- `poor_mans_tablet/devices/wheel_keys.py` — the wheel uinput (scroll + pinch zoom) and the keyboard
   uinput (Ctrl+Z), plus reading the system scroll direction
-- `tt/gestures/router.py` — `GestureCoordinator`: contact ownership and priority between drawing, the wheel, scroll, undo, power and area gestures
-- `tt/gestures/wheel.py` — `ShortcutWheel`: the corner-anchor radial menu; it presses configured keys and never scrolls. It has as many sectors as configured items (one per list entry), and every threshold is a fraction of the pad's abs ranges. The identification window owns no frame but silences zoom and scroll for that pair, because a selector drifting near the centre otherwise reads as a pinch; once opened, or once a pair is refused, the choice holds until every finger lifts
-- `tt/gestures/draw.py` — pointer/drawing stroke triggers, contact ownership and buttons; the right button is the momentary eraser
-- `tt/gestures/scroll.py` — 2-finger scroll **and** pinch zoom
-- `tt/gestures/resize_area.py` — resize/move the area: corner anchor + 2 movers
-- `tt/gestures/undo.py` — quick 3-finger tap = Ctrl+Z
-- `tt/gestures/power_toggle.py` — side band + vertical sweep = on/off
-- `tt/ui/bindings.py` — the settings vocabulary: default bindings, gesture rows and readable key names
-- `tt/ui/overlay.py` — the overlay process (spawn, restart policy)
-- `tt/ui/overlay_drawing.py` — drawing functions for the area border and minimap;
+- `poor_mans_tablet/gestures/router.py` — `GestureCoordinator`: contact ownership and priority between drawing, the wheel, scroll, undo, power and area gestures
+- `poor_mans_tablet/gestures/wheel.py` — `ShortcutWheel`: the corner-anchor radial menu; it presses configured keys and never scrolls. It has as many sectors as configured items (one per list entry), and every threshold is a fraction of the pad's abs ranges. The identification window owns no frame but silences zoom and scroll for that pair, because a selector drifting near the centre otherwise reads as a pinch; once opened, or once a pair is refused, the choice holds until every finger lifts
+- `poor_mans_tablet/gestures/corners.py` — the pad corner zones shared by the wheel and the area gestures
+- `poor_mans_tablet/gestures/draw.py` — pointer/drawing stroke triggers, contact ownership and buttons; the right button is the momentary eraser
+- `poor_mans_tablet/gestures/scroll.py` — 2-finger scroll **and** pinch zoom
+- `poor_mans_tablet/gestures/resize_area.py` — resize/move the area: corner anchor + 2 movers
+- `poor_mans_tablet/gestures/undo.py` — quick 3-finger tap = Ctrl+Z
+- `poor_mans_tablet/gestures/power_toggle.py` — side band + vertical sweep = on/off
+- `poor_mans_tablet/ui/bindings.py` — the settings vocabulary: default bindings (derived from `config.DEFAULT_CFG`), gesture rows, scroll-axis map and readable key names
+- `poor_mans_tablet/ui/settings/window.py` — GTK3 settings window and gesture guide
+- `poor_mans_tablet/ui/settings/pages.py`, `style.py`, `wheel_settings.py`,
+  `wheel_preview.py` — the settings widgets and their editing logic
+- `poor_mans_tablet/ui/overlay/window.py` — the click-through GTK/X11 area guide
+- `poor_mans_tablet/ui/overlay/process.py` — the overlay process (spawn, restart policy)
+- `poor_mans_tablet/ui/overlay/drawing.py` — drawing functions for the area border and minimap;
   no GTK window lifecycle or shared window state
 
 ## Layout
 
 ```
-src/poor-mans-tablet              thin launcher (finds the tt/ package, calls tt.cli.main)
-src/poor-mans-tablet-config       settings app launcher
-src/config_app.py                 GTK3 settings window and gesture guide
-src/calib_overlay.py              GTK3/X11 overlay (the mapped-area outline)
-src/tt/                           the package above
-tests/test_gesture_router.py      priority between competing gestures
-tests/test_gesture_wheel.py       the corner-anchor shortcut wheel
-tests/test_keyboard_monitor.py    keyboard discovery, modifiers and disconnection
-tests/test_gestures_scroll.py     2-finger scroll and pinch zoom
-tests/test_gestures_draw.py       1-2 finger decisions: point / click / draw
-tests/test_gestures_three_finger.py  area resize+move, undo tap, power toggle
-tests/test_devices_and_overlay.py mapping, button sequence, MT parser, pad detection, guide
-tests/test_overlay_input.py       opt-in GTK/X11 click-through regression test
-tests/test_tablet_session.py      click forwarding, emergency exit and device cleanup
-tests/gesturepad.py               fake pad with a full scenario, for manual E2E
-tests/fakepad.py                  fake pad with a repeated stroke, for manual E2E
-requirements.txt                  Python dependencies
-docs/                             these notes, the test inventory, operations
-media/                            the demo clips (see media/README.md)
+src/bin/poor-mans-tablet            thin launcher (finds the package, calls cli.main)
+src/bin/poor-mans-tablet-config     settings app launcher
+src/poor_mans_tablet/               the package:
+  cli.py                            commands
+  core/                             config, paths, state, desktop, geometry, updates
+  service/                          resident service + one tablet session
+  devices/                          everything that talks to the kernel
+  gestures/                         one module per gesture decision
+  ui/settings/                      GTK3 settings window and widgets
+  ui/overlay/                       the click-through area guide
+Makefile                            setup/install/update/package/test/check/clean
+scripts/setup.sh                    first install: root step + install
+scripts/install.sh                  install (user side)
+scripts/uninstall.sh                remove (--purge also deletes the config)
+scripts/update.sh                   pull + reinstall (git checkout)
+scripts/package.sh                  release tarball for another machine
+scripts/root_setup.sh               one-time root setup (uinput, input group)
+tests/test_gesture_router.py        priority between competing gestures
+tests/test_gesture_wheel.py         the corner-anchor shortcut wheel
+tests/test_keyboard_monitor.py      keyboard discovery, modifiers and disconnection
+tests/test_update_release.py        release selection, version order, archive safety
+tests/test_gestures_scroll.py       2-finger scroll and pinch zoom
+tests/test_gestures_draw.py         1-2 finger decisions: point / click / draw
+tests/test_gestures_three_finger.py area resize+move, undo tap, power toggle
+tests/test_devices_and_overlay.py   mapping, button sequence, MT parser, pad detection, guide
+tests/test_overlay_input.py         opt-in GTK/X11 click-through regression test
+tests/test_tablet_session.py        click forwarding, emergency exit and device cleanup
+tests/gesturepad.py                 fake pad with a full scenario, for manual E2E
+tests/fakepad.py                    fake pad with a repeated stroke, for manual E2E
+requirements.txt                    Python dependencies
+docs/                               these notes, the test inventory, operations
+media/                              the demo clips (see media/README.md)
 ```
 
 ## Runtime pieces
@@ -133,7 +154,7 @@ media/                            the demo clips (see media/README.md)
   `uinput` (creates the three virtual devices) + a `select()` loop that dispatches finger
   frames to the gesture modules. No asyncio, no GUI toolkit on this side.
 - **The overlay GUI** is a GTK3/X11 click-through window
-  (`src/calib_overlay.py`, using the SHAPE extension). It is an on-screen guide, not an
+  (`poor_mans_tablet/ui/overlay/window.py`, using the SHAPE extension). It is an on-screen guide, not an
   app UI. `poor-mans-tablet-config` opens the separate settings window and is also
   installed in the applications menu.
 - **Everything else is system plumbing**: `systemd --user` (the resident service),

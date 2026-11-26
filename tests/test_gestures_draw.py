@@ -1,4 +1,4 @@
-"""Behaviour tests for the 1-2 finger touch machine (tt.gestures.draw): when the
+"""Behaviour tests for the 1-2 finger touch machine (poor_mans_tablet.gestures.draw): when the
 tablet draws, when it only moves the pointer and when it click-drags.
 
     python3 -m unittest discover -s tests -t tests -v
@@ -11,12 +11,12 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from helpers import SRC  # noqa: F401
 
 from evdev import ecodes
 
-from tt.gestures import draw
-from tt.gestures.draw import Drawing
+from poor_mans_tablet.gestures import draw
+from poor_mans_tablet.gestures.draw import Drawing
 
 PAD_X = 3209
 

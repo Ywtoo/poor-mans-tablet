@@ -5,8 +5,8 @@ from pathlib import Path
 
 from evdev import ecodes
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from tt.devices.shortcuts import parse_shortcut
+from helpers import SRC  # noqa: F401
+from poor_mans_tablet.devices.shortcuts import ShortcutError, parse_shortcut
 
 
 class ShortcutNames(unittest.TestCase):
@@ -27,9 +27,19 @@ class ShortcutNames(unittest.TestCase):
         self.assertEqual(parse_shortcut("KP_Decimal"), (ecodes.KEY_KPDOT,))
         self.assertEqual(parse_shortcut("KP_Enter"), (ecodes.KEY_KPENTER,))
 
-    def test_an_unknown_key_still_fails(self):
-        with self.assertRaises(ValueError):
+    def test_an_unknown_key_reports_the_key(self):
+        with self.assertRaises(ShortcutError) as failure:
             parse_shortcut("KP_Nope")
+        self.assertEqual(failure.exception.code, "unknown_key")
+        self.assertEqual(failure.exception.token, "KP_NOPE")
+
+    def test_an_empty_or_modifier_only_shortcut_has_its_own_code(self):
+        with self.assertRaises(ShortcutError) as empty:
+            parse_shortcut("", require_action_key=True)
+        self.assertEqual(empty.exception.code, "empty")
+        with self.assertRaises(ShortcutError) as modifiers:
+            parse_shortcut("Ctrl+Alt", require_action_key=True)
+        self.assertEqual(modifiers.exception.code, "modifiers_only")
 
 
 if __name__ == "__main__":

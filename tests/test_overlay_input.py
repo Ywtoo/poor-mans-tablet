@@ -78,7 +78,7 @@ class OverlayInputRegion(unittest.TestCase):
             }))
             env = dict(os.environ, XDG_RUNTIME_DIR=runtime, PYTHONPATH=str(ROOT / "src"))
             result = subprocess.run(
-                [sys.executable, "-c", CHECK_OVERLAY, str(ROOT / "src/calib_overlay.py")],
+                [sys.executable, "-c", CHECK_OVERLAY, str(ROOT / "src/poor_mans_tablet/ui/overlay/window.py")],
                 env=env, capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertNotIn("Traceback", result.stderr, result.stderr)

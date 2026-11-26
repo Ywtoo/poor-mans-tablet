@@ -7,8 +7,8 @@ from pathlib import Path
 
 from evdev import AbsInfo
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from tt.gestures.wheel import ShortcutWheel
+from helpers import SRC  # noqa: F401
+from poor_mans_tablet.gestures.wheel import ShortcutWheel
 
 AXIS = AbsInfo(0, 0, 1000, 0, 0, 0)
 SLOTS = [{"label": f"Slot {index}", "shortcut": f"F{index + 1}"}

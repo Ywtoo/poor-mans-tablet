@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from evdev import InputEvent, ecodes
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from tt.devices import keyboard
+from helpers import SRC  # noqa: F401
+from poor_mans_tablet.devices import keyboard
 
 
 class FakeKeyboard:
