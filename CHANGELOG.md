@@ -7,7 +7,7 @@ prints the tag or commit of the code that is actually installed, and
 Versioning is semantic, and `0.x` means what it says: the features are all
 there, and the combination of hardware and desktop it has been run on is one.
 
-## Unreleased
+## 0.2.0 — 2026-11-26 · shortcut wheel and release installs
 
 - Ship as a release tarball (`scripts/package.sh`) that installs without git or
   a compiler; `scripts/setup.sh` runs the one-time root step and the user
